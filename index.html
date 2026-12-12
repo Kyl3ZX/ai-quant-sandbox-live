@@ -1,0 +1,4193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="color-scheme" content="dark" />
+<title>£1,500 AI 实盘沙盒</title>
+<style>
+  :root {
+    --page: #0d1115;
+    --pane: #13181d;
+    --pane-head: #10151a;
+    --raised: #1b2128;
+    --rule: #252c35;
+    --rule-strong: #343d48;
+    --ink: #e7eaee;
+    --ink-2: #a2acb8;
+    --ink-3: #727d8a;
+    --amber: #f0b43c;
+    --amber-soft: rgba(240, 180, 60, 0.13);
+    --up: #2fbf71;
+    --up-soft: rgba(47, 191, 113, 0.13);
+    --down: #ef5b5b;
+    --down-soft: rgba(239, 91, 91, 0.13);
+    --hold: #8a96a8;
+    --hold-soft: rgba(138, 150, 168, 0.16);
+    --watch: #a68cf2;
+    --watch-soft: rgba(166, 140, 242, 0.14);
+    --warn: #f18a59;
+    --warn-soft: rgba(241, 138, 89, 0.14);
+    --bench: #7d8794;
+    --mono: 'SF Mono', ui-monospace, 'Menlo', 'Consolas', 'Liberation Mono', monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--page);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.55;
+    padding: 0 0 40px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+  .num, .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  .up { color: var(--up); }
+  .down { color: var(--down); }
+  .muted { color: var(--ink-3); }
+  .soft { color: var(--ink-2); }
+
+  /* The shell is a size container, so the "竖屏截图" toggle (which only narrows the shell)
+     reuses exactly the same responsive rules as a real phone. */
+  .shell {
+    container-type: inline-size;
+    container-name: shell;
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 0 28px;
+  }
+  body.portrait-mode .shell { max-width: 440px; padding: 0 12px; }
+
+  /* ── Status line ─────────────────────────────── */
+  .statusline {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: rgba(13, 17, 21, 0.94);
+    backdrop-filter: blur(6px);
+    border-bottom: 1px solid var(--rule);
+    margin-bottom: 26px;
+  }
+  .statusline-inner {
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 9px 28px;
+    display: flex;
+    align-items: center;
+    gap: 10px 22px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+  body.portrait-mode .statusline { position: static; }
+  body.portrait-mode .statusline-inner { max-width: 440px; padding: 9px 12px; }
+  .live { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 600; }
+  .live-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--up);
+    box-shadow: 0 0 0 3px rgba(47, 191, 113, 0.18);
+  }
+  .status-item b { color: var(--ink); font-weight: 500; }
+  .status-spacer { flex: 1; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    min-height: 30px; padding: 5px 11px;
+    background: transparent; color: var(--ink-2);
+    border: 1px solid var(--rule-strong); border-radius: 3px;
+    font: 500 12.5px/1.3 var(--sans);
+    cursor: pointer; text-decoration: none; white-space: nowrap;
+  }
+  .btn:hover { color: var(--ink); border-color: var(--ink-3); }
+  .btn[aria-pressed="true"], .btn.active { color: var(--page); background: var(--amber); border-color: var(--amber); }
+  .seg { display: inline-flex; }
+  .seg .btn { border-radius: 0; }
+  .seg .btn + .btn { margin-left: -1px; }
+  .seg .btn:first-child { border-radius: 3px 0 0 3px; }
+  .seg .btn:last-child { border-radius: 0 3px 3px 0; }
+
+  /* ── Title + scoreboard ──────────────────────── */
+  .masthead {
+    display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap;
+    margin-bottom: 18px;
+  }
+  .masthead h1 { font-size: 20px; font-weight: 650; letter-spacing: 0.01em; }
+  .masthead .tag {
+    font-size: 12px; color: var(--amber);
+    border: 1px solid rgba(240, 180, 60, 0.4); border-radius: 3px; padding: 1px 7px;
+  }
+  .masthead .sub { font-size: 13px; color: var(--ink-3); flex-basis: 100%; }
+
+  .scoreboard {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+    border-top: 2px solid var(--amber);
+    border-bottom: 1px solid var(--rule);
+  }
+  .score-cell { padding: 18px 26px 20px 0; min-width: 0; }
+  .score-cell + .score-cell { padding-left: 26px; border-left: 1px solid var(--rule); }
+  .score-label { font-size: 13px; color: var(--ink-2); margin-bottom: 6px; }
+  .score-label .key {
+    display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 8px;
+    position: relative; top: -2px;
+  }
+  .score-big { font-size: 60px; font-weight: 500; line-height: 1.02; letter-spacing: -0.045em; color: var(--ink); }
+  .score-mid { font-size: 34px; font-weight: 500; line-height: 1.1; letter-spacing: -0.035em; padding-top: 14px; }
+  .score-sub { margin-top: 10px; font-size: 14px; display: flex; gap: 4px 14px; flex-wrap: wrap; align-items: baseline; }
+  .verdict-word { font-size: 15px; font-weight: 650; }
+  .verdict-num { font-size: 34px; font-weight: 500; letter-spacing: -0.035em; line-height: 1.1; padding-top: 14px; }
+  .verdict-unit { font-family: var(--sans); font-size: 14px; font-weight: 500; letter-spacing: 0; margin-left: 6px; }
+
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-bottom: 1px solid var(--rule);
+    margin-bottom: 22px;
+  }
+  .fact { padding: 12px 18px 13px 0; min-width: 0; }
+  .fact + .fact { padding-left: 18px; border-left: 1px solid var(--rule); }
+  .fact-label { font-size: 12.5px; color: var(--ink-3); }
+  .fact-val { font-size: 20px; font-weight: 500; margin-top: 2px; }
+  .fact-sub { font-size: 12.5px; color: var(--ink-2); margin-top: 2px; display: flex; gap: 2px 10px; flex-wrap: wrap; }
+
+  /* ── Tiled panes ─────────────────────────────── */
+  .tiles {
+    display: grid;
+    gap: 1px;
+    background: var(--rule);
+    border: 1px solid var(--rule);
+    margin-bottom: 22px;
+  }
+  .tiles-2-1 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .tiles-3-2 { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .pane { background: var(--pane); min-width: 0; }
+  .pane-head {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+    gap: 8px 14px;
+    padding: 11px 18px;
+    background: var(--pane-head);
+    border-bottom: 1px solid var(--rule);
+  }
+  .pane-title { font-size: 14px; font-weight: 650; }
+  .pane-note { font-size: 12.5px; color: var(--ink-3); margin-top: 1px; }
+  .pane-body { padding: 16px 18px 18px; }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 1px 7px; border-radius: 3px;
+    font-size: 12px; font-weight: 600; line-height: 1.6; white-space: nowrap;
+  }
+  .chip-up { background: var(--up-soft); color: var(--up); }
+  .chip-down { background: var(--down-soft); color: var(--down); }
+  .chip-hold { background: var(--hold-soft); color: #b5bfcc; }
+  .chip-watch { background: var(--watch-soft); color: var(--watch); }
+  .chip-warn { background: var(--warn-soft); color: var(--warn); }
+  .chip-amber { background: var(--amber-soft); color: var(--amber); }
+  .chip-plain { background: var(--raised); color: var(--ink-2); font-weight: 500; }
+  .chip .mono { letter-spacing: 0; }
+
+  /* ── Equity chart ────────────────────────────── */
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--ink-2); margin-bottom: 6px; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .lg-line { width: 18px; height: 2px; }
+  .lg-dash { width: 18px; height: 0; border-top: 2px dashed var(--bench); }
+  .lg-dot { width: 8px; height: 8px; border-radius: 50%; }
+  .chart-box { position: relative; width: 100%; touch-action: pan-y; user-select: none; }
+  .chart-box svg { display: block; width: 100%; overflow: visible; }
+  .chart-box svg text { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .chart-box svg text.cjk { font-family: var(--sans); }
+  .tip {
+    position: absolute; top: 4px; z-index: 5; display: none; pointer-events: none;
+    min-width: 210px; max-width: min(300px, 100%);
+    background: var(--raised); border: 1px solid var(--rule-strong); border-radius: 4px;
+    padding: 9px 11px; font-size: 12.5px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  }
+  .tip-row { display: flex; justify-content: space-between; gap: 14px; white-space: nowrap; }
+  .tip-date { font-weight: 650; margin-bottom: 5px; }
+  .tip-events { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--rule-strong); display: flex; flex-direction: column; gap: 3px; }
+  .bt-note {
+    margin-top: 14px; padding: 11px 13px;
+    border-left: 2px solid var(--rule-strong);
+    background: var(--pane-head);
+    font-size: 12.5px; color: var(--ink-2); line-height: 1.7;
+  }
+  .bt-note b { color: var(--ink); font-weight: 500; }
+  .bt-note .caveat { color: var(--ink-3); display: block; }
+
+  /* ── Positions ───────────────────────────────── */
+  .alloc-bar { display: flex; gap: 2px; height: 12px; margin: 2px 0 14px; }
+  .alloc-bar div { height: 100%; min-width: 2px; }
+  .alloc-bar div:first-child { border-radius: 2px 0 0 2px; }
+  .alloc-bar div:last-child { border-radius: 0 2px 2px 0; }
+  .pos-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .pos-table th { text-align: right; font-weight: 500; font-size: 12px; color: var(--ink-3); padding: 0 0 7px 8px; border-bottom: 1px solid var(--rule); }
+  .pos-table th:first-child { text-align: left; padding-left: 0; }
+  .pos-table td { padding: 9px 0 9px 8px; border-bottom: 1px solid var(--rule); text-align: right; vertical-align: top; }
+  .pos-table td:first-child { text-align: left; padding-left: 0; }
+  .pos-table tr:last-child td { border-bottom: 0; }
+  .pos-sym { display: flex; align-items: center; gap: 8px; font-weight: 650; }
+  .pos-sym .sw { width: 9px; height: 9px; border-radius: 2px; flex-shrink: 0; }
+  .pos-name { font-size: 12px; color: var(--ink-3); margin-left: 17px; }
+  .cap { height: 3px; background: var(--rule); margin-top: 6px; position: relative; }
+  .cap i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink-3); }
+  .cash-row td { color: var(--ink-2); }
+  .pos-foot { margin-top: 12px; font-size: 12px; color: var(--ink-3); }
+
+  /* ── Day log ─────────────────────────────────── */
+  .log-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; padding: 11px 0; border-top: 1px solid var(--rule); }
+  .log-row:first-child { border-top: 0; padding-top: 0; }
+  .log-time { display: flex; flex-direction: column; padding-top: 1px; }
+  .log-time .num { color: var(--ink-2); font-size: 14px; }
+  .log-time-sub { font-size: 11.5px; color: var(--ink-3); }
+  .log-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 5px; }
+  .log-line { font-size: 14.5px; line-height: 1.7; color: var(--ink); max-width: 72ch; }
+  .log-line b { font-weight: 600; }
+  .log-why { margin-top: 6px; font-size: 13px; line-height: 1.7; color: var(--ink-2); max-width: 78ch; }
+  .log-why-label { color: var(--ink-3); }
+  .log-tech { margin-top: 6px; }
+  .log-tech summary { cursor: pointer; font-size: 12px; color: var(--ink-3); }
+  .log-tech summary:hover { color: var(--ink-2); }
+  .log-tech div { margin-top: 6px; padding: 8px 10px; background: var(--pane-head); border-left: 2px solid var(--rule-strong); font-family: var(--mono); font-size: 11.5px; line-height: 1.6; color: var(--ink-3); overflow-wrap: anywhere; }
+  .log-glossary { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule); font-size: 12px; color: var(--ink-3); line-height: 1.7; }
+  .log-glossary b { color: var(--ink-2); font-weight: 500; }
+  .log-more summary {
+    cursor: pointer; font-size: 13px; color: var(--ink-2);
+    padding: 10px 0 0; border-top: 1px solid var(--rule); margin-top: 11px;
+  }
+  .log-more summary:hover { color: var(--ink); }
+  .log-more[open] summary { padding-bottom: 6px; }
+
+  /* ── Trend strip + table ─────────────────────── */
+  .strip-box { position: relative; width: 100%; margin-bottom: 8px; }
+  .strip-box svg { display: block; width: 100%; }
+  .strip-box svg text { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .strip-box svg text.cjk { font-family: var(--sans); }
+  .strip-dot { cursor: pointer; }
+  .strip-note { font-size: 12.5px; color: var(--ink-3); margin-bottom: 14px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .filters .btn .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+  .table-wrap { width: 100%; overflow-x: auto; }
+  table.trend { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.trend th {
+    text-align: left; font-weight: 500; font-size: 12px; color: var(--ink-3);
+    padding: 7px 12px 8px 0; border-bottom: 1px solid var(--rule); white-space: nowrap;
+  }
+  table.trend th.r, table.trend td.r { text-align: right; }
+  table.trend td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--rule); white-space: nowrap; vertical-align: middle; }
+  table.trend tbody tr:last-child td { border-bottom: 0; }
+  table.trend tbody tr.hl td { background: rgba(240, 180, 60, 0.07); }
+  .sig { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; }
+  .sig i { width: 8px; height: 8px; border-radius: 50%; }
+  .t-sym { font-weight: 650; }
+  .t-name { font-size: 12px; color: var(--ink-3); }
+
+  /* ── Decisions + watch ───────────────────────── */
+  .tabs { display: flex; gap: 0; overflow-x: auto; border-bottom: 1px solid var(--rule); margin: -4px 0 14px; scrollbar-width: thin; }
+  .tab {
+    background: none; border: 0; border-bottom: 2px solid transparent;
+    color: var(--ink-2); padding: 7px 12px 8px; margin-bottom: -1px;
+    font: 500 12.5px/1.3 var(--sans); white-space: nowrap; cursor: pointer;
+  }
+  .tab:hover { color: var(--ink); }
+  .tab.active { color: var(--ink); border-bottom-color: var(--amber); }
+  .dec-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .steps { display: flex; flex-direction: column; gap: 14px; }
+  .step { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; }
+  .step-n {
+    width: 22px; height: 22px; border: 1px solid var(--rule-strong); border-radius: 50%;
+    display: grid; place-items: center; font-size: 12px; color: var(--ink-2);
+  }
+  .step-t { font-size: 13px; font-weight: 650; margin-bottom: 2px; }
+  .step-b { font-size: 13.5px; color: var(--ink-2); line-height: 1.7; max-width: 76ch; }
+  .raw { margin-top: 14px; }
+  .raw summary { cursor: pointer; font-size: 12.5px; color: var(--ink-3); }
+  .raw summary:hover { color: var(--ink-2); }
+  .raw div { margin-top: 8px; padding: 10px 12px; background: var(--pane-head); border-left: 2px solid var(--rule-strong); font-family: var(--mono); font-size: 12px; line-height: 1.6; color: var(--ink-2); }
+
+  .watch-item { padding: 11px 0; border-top: 1px solid var(--rule); }
+  .watch-item:first-child { border-top: 0; padding-top: 0; }
+  .watch-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 3px; }
+  .watch-meta { font-size: 12px; color: var(--ink-3); margin-bottom: 4px; }
+  .watch-text { font-size: 13px; color: var(--ink-2); line-height: 1.65; }
+  .empty { font-size: 13px; color: var(--ink-3); padding: 4px 0; }
+
+  /* ── Guardrails ──────────────────────────────── */
+  .guards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+  .guard { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; padding: 13px 0; border-top: 1px solid var(--rule); }
+  .guard:nth-child(-n+2) { border-top: 0; padding-top: 2px; }
+  .guard-id { font-size: 12px; color: var(--ink-3); padding-top: 2px; }
+  .guard-top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .guard-title { font-size: 14px; font-weight: 650; }
+  .guard-on { font-size: 12px; color: var(--up); white-space: nowrap; }
+  .guard-metric { font-size: 12.5px; color: var(--amber); margin: 1px 0 4px; }
+  .guard-desc { font-size: 12.5px; color: var(--ink-2); line-height: 1.65; }
+
+  footer {
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px;
+    padding-top: 14px; border-top: 1px solid var(--rule);
+    font-size: 12px; color: var(--ink-3);
+  }
+  footer .disclaimer { color: var(--ink-2); font-weight: 500; }
+
+  /* ── Responsive (container queries on .shell) ── */
+  @container shell (max-width: 1040px) {
+    .tiles-2-1, .tiles-3-2 { grid-template-columns: minmax(0, 1fr); }
+    .scoreboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .score-cell:first-child { grid-column: 1 / -1; padding-right: 0; border-bottom: 1px solid var(--rule); }
+    .score-cell:nth-child(2) { padding-left: 0; border-left: 0; }
+    .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .fact:nth-child(3) { padding-left: 0; border-left: 0; }
+    .fact:nth-child(n+3) { border-top: 1px solid var(--rule); }
+  }
+  @container shell (max-width: 640px) {
+    .score-big { font-size: 46px; }
+    .score-mid, .verdict-num { font-size: 26px; padding-top: 6px; }
+    .score-cell { padding: 14px 0 16px; }
+    .score-cell + .score-cell { padding-left: 16px; }
+    .score-cell:nth-child(2) { padding-left: 0; }
+    .fact { padding-right: 10px; }
+    .fact + .fact { padding-left: 12px; }
+    .fact:nth-child(3) { padding-left: 0; }
+    .fact-val { font-size: 18px; }
+    .pane-head, .pane-body { padding-left: 14px; padding-right: 14px; }
+    .guards { grid-template-columns: minmax(0, 1fr); }
+    .guard:nth-child(2) { border-top: 1px solid var(--rule); padding-top: 13px; }
+    .log-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    .log-time { flex-direction: row; gap: 8px; align-items: baseline; }
+    table.trend .opt { display: none; }
+    table.trend td, table.trend th { padding-right: 10px; }
+    table.trend td.name-cell { white-space: normal; }
+  }
+  @media (max-width: 640px) {
+    .statusline { position: static; }
+    .shell { padding: 0 12px; }
+    .statusline-inner { padding: 8px 12px; gap: 6px 14px; }
+    .btn { min-height: 36px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="statusline">
+  <div class="statusline-inner">
+    <span class="live"><span class="live-dot" aria-hidden="true"></span>真钱实盘运行中</span>
+    <span class="status-item">最近云端运行 <b class="num" id="st-cycle">—</b></span>
+    <span class="status-item">行情截至 <b class="num" id="st-bar">—</b> 收盘</span>
+    <span class="status-item">决策模型 <b class="num" id="st-model">—</b></span>
+    <span class="status-spacer"></span>
+    <button class="btn" id="btn-portrait" aria-pressed="false" onclick="togglePortrait()">竖屏截图</button>
+    <a class="btn" href="eval.html">6 年回测与观察胜率</a>
+    <a class="btn" href="en/index.html" lang="en" hreflang="en">EN</a>
+  </div>
+</div>
+
+<div class="shell">
+  <header class="masthead">
+    <h1>£1,500 AI 实盘沙盒</h1>
+    <span class="tag">AI 选股 × 200 日均线</span>
+    <div class="sub" id="mast-sub">美股和伦敦 ETF 组合，每轮由云端自动运行</div>
+  </header>
+
+  <section class="scoreboard" id="scoreboard" aria-label="净值和标普 500 对比"></section>
+  <section class="facts" id="facts"></section>
+
+  <!-- Day log -->
+  <div class="tiles">
+    <section class="pane">
+      <div class="pane-head">
+        <div>
+          <div class="pane-title" id="log-title">今日日志</div>
+          <div class="pane-note" id="log-note"></div>
+        </div>
+      </div>
+      <div class="pane-body" id="log-list"></div>
+    </section>
+  </div>
+
+  <!-- Equity curve + positions -->
+  <div class="tiles tiles-2-1">
+    <section class="pane">
+      <div class="pane-head">
+        <div>
+          <div class="pane-title">净值走势 vs 标普 500</div>
+          <div class="pane-note" id="chart-note">两条线从同一笔本金起算；鼠标移到图上（手机上手指左右划）看某一天</div>
+        </div>
+        <div class="seg" role="group" aria-label="纵轴单位">
+          <button class="btn active" id="btn-mode-pct" onclick="setChartMode('pct')">收益率</button>
+          <button class="btn" id="btn-mode-gbp" onclick="setChartMode('gbp')">净值 £</button>
+        </div>
+      </div>
+      <div class="pane-body">
+        <div class="legend">
+          <span><i class="lg-line" style="background:var(--amber)"></i><span id="legend-model-label">AI 沙盒</span></span>
+          <span><i class="lg-dash"></i>同期全仓持有 VUAG.L（标普 500）</span>
+          <span><i class="lg-dot" style="background:var(--up)"></i>买入</span>
+          <span><i class="lg-dot" style="background:var(--down)"></i>卖出</span>
+        </div>
+        <div class="chart-box" id="chart-box">
+          <svg id="equity-svg" role="img" aria-label="AI 沙盒与标普 500 的净值曲线"></svg>
+          <div class="tip" id="chart-tip"></div>
+        </div>
+        <div class="bt-note" id="bt-note"></div>
+      </div>
+    </section>
+
+    <section class="pane">
+      <div class="pane-head">
+        <div>
+          <div class="pane-title">持仓</div>
+          <div class="pane-note">细条 = 这只股票用掉了单票 40% 上限的多少</div>
+        </div>
+      </div>
+      <div class="pane-body">
+        <div class="alloc-bar" id="alloc-bar"></div>
+        <table class="pos-table">
+          <thead><tr><th>标的</th><th>占比</th><th>浮动盈亏</th></tr></thead>
+          <tbody id="pos-body"></tbody>
+        </table>
+        <div class="pos-foot num" id="pos-foot"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Trend strip + table -->
+  <div class="tiles">
+    <section class="pane">
+      <div class="pane-head">
+        <div>
+          <div class="pane-title" id="trend-title">各标的离 200 日均线有多远</div>
+          <div class="pane-note">高于均线 2% 以上才允许买；±2% 以内不动；低于 −2% 自动清仓、不再买入</div>
+        </div>
+      </div>
+      <div class="pane-body">
+        <div class="strip-box" id="strip-box"><svg id="strip-svg" role="img" aria-label="各标的偏离 200 日均线的位置"></svg></div>
+        <div class="strip-note" id="strip-note"></div>
+        <div class="filters" id="radar-filters" role="group" aria-label="筛选">
+          <button class="btn active" onclick="filterRadar('all', this)">全部</button>
+          <button class="btn" onclick="filterRadar('buy_ok', this)"><i class="dot" style="background:var(--up)"></i>可买</button>
+          <button class="btn" onclick="filterRadar('hold', this)"><i class="dot" style="background:var(--hold)"></i>缓冲带</button>
+          <button class="btn" onclick="filterRadar('sell', this)"><i class="dot" style="background:var(--down)"></i>均线下方</button>
+          <button class="btn" onclick="filterRadar('watch', this)"><i class="dot" style="background:var(--watch)"></i>观察中</button>
+          <button class="btn" onclick="filterRadar('held', this)"><i class="dot" style="background:var(--amber)"></i>持仓中</button>
+        </div>
+        <div class="table-wrap">
+          <table class="trend">
+            <thead>
+              <tr>
+                <th>信号</th>
+                <th>标的</th>
+                <th class="r opt">收盘价</th>
+                <th class="r opt">200 日均线</th>
+                <th class="r">偏离均线</th>
+                <th class="r opt">1 日</th>
+                <th class="r opt">5 日</th>
+                <th class="r opt">RSI(14)</th>
+                <th class="r opt">量化分</th>
+                <th class="opt">近 30 日</th>
+                <th>状态</th>
+              </tr>
+            </thead>
+            <tbody id="radar-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Decisions + watch -->
+  <div class="tiles tiles-3-2">
+    <section class="pane">
+      <div class="pane-head">
+        <div>
+          <div class="pane-title" id="cot-title">AI 决策推理</div>
+          <div class="pane-note">每次决策分三步：看新闻、核对量化指标、复核仓位</div>
+        </div>
+      </div>
+      <div class="pane-body">
+        <div class="tabs" id="decision-tabs" role="tablist"></div>
+        <div id="decision-detail"></div>
+      </div>
+    </section>
+    <section class="pane">
+      <div class="pane-head">
+        <div>
+          <div class="pane-title">均线下方观察（只记录，不交易）</div>
+          <div class="pane-note" id="watch-note"></div>
+        </div>
+      </div>
+      <div class="pane-body" id="watch-list"></div>
+    </section>
+  </div>
+
+  <!-- Guardrails -->
+  <div class="tiles">
+    <section class="pane">
+      <div class="pane-head">
+        <div>
+          <div class="pane-title">风控护栏</div>
+          <div class="pane-note">AI 的输出只当建议，下面这些硬限制由代码强制执行</div>
+        </div>
+        <span class="chip chip-up" id="guard-count"></span>
+      </div>
+      <div class="pane-body"><div class="guards" id="guardrail-grid"></div></div>
+    </section>
+  </div>
+
+  <footer>
+    <span class="disclaimer">个人 AI 工程实验，不构成投资建议</span>
+    <span id="footer-meta">脱敏只读快照，不含密钥和订单号</span>
+  </footer>
+</div>
+
+<script>
+const DATA = {
+  "meta": {
+    "generated_utc": "2026-12-12 10:17 UTC",
+    "last_auto_cycle_utc": "2026-12-12T10:16:13Z",
+    "max_bar_date": "2026-12-11",
+    "market_source": "Yahoo Finance Live Cache + Backtest Archive",
+    "primary_model": "gemini-4-neon"
+  },
+  "portfolio": {
+    "initial_capital_gbp": 1500.0,
+    "total_nav_gbp": 1408.74,
+    "available_cash_gbp": 0.97,
+    "pending_buy_gbp": 0.0,
+    "pending_order_count": 0,
+    "cash_weight_pct": 0.1,
+    "holdings_mv_gbp": 1407.77,
+    "exposure_pct": 99.9,
+    "unrealized_pnl_gbp": -83.94,
+    "realized_pnl_gbp": -7.32,
+    "total_return_gbp": -91.26,
+    "total_return_pct": -6.08,
+    "bench_symbol": "VUAG.L",
+    "bench_value_gbp": 1436.29,
+    "bench_return_pct": -4.25,
+    "alpha_pct": -1.84,
+    "trade_count": 20,
+    "buy_count": 18,
+    "sell_count": 2,
+    "holdings": [
+      {
+        "ticker": "AAPL_US_EQ",
+        "symbol": "AAPL",
+        "name": "Apple",
+        "cost_gbp": 555.5,
+        "market_value_gbp": 537.5,
+        "unrealized_pnl_gbp": -18.0,
+        "unrealized_pnl_pct": -3.24,
+        "cap_used_pct": 92.6,
+        "weight_pct": 38.2
+      },
+      {
+        "ticker": "MSFT_US_EQ",
+        "symbol": "MSFT",
+        "name": "Microsoft",
+        "cost_gbp": 500.48,
+        "market_value_gbp": 440.4,
+        "unrealized_pnl_gbp": -60.08,
+        "unrealized_pnl_pct": -12.01,
+        "cap_used_pct": 83.4,
+        "weight_pct": 31.3
+      },
+      {
+        "ticker": "AMZN_US_EQ",
+        "symbol": "AMZN",
+        "name": "Amazon",
+        "cost_gbp": 300.55,
+        "market_value_gbp": 294.44,
+        "unrealized_pnl_gbp": -6.11,
+        "unrealized_pnl_pct": -2.03,
+        "cap_used_pct": 50.1,
+        "weight_pct": 20.9
+      },
+      {
+        "ticker": "VUAGl_EQ",
+        "symbol": "VUAG.L",
+        "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+        "cost_gbp": 100.11,
+        "market_value_gbp": 97.36,
+        "unrealized_pnl_gbp": -2.75,
+        "unrealized_pnl_pct": -2.75,
+        "cap_used_pct": 16.7,
+        "weight_pct": 6.9
+      },
+      {
+        "ticker": "FB_US_EQ",
+        "symbol": "META",
+        "name": "Meta Platforms",
+        "cost_gbp": 35.07,
+        "market_value_gbp": 38.07,
+        "unrealized_pnl_gbp": 3.0,
+        "unrealized_pnl_pct": 8.57,
+        "cap_used_pct": 5.8,
+        "weight_pct": 2.7
+      }
+    ],
+    "daily_curve": [
+      {
+        "date": "11-12 Open",
+        "full_date": "2026-11-12",
+        "is_anchor": true,
+        "nav_gbp": 1500.0,
+        "return_pct": 0.0,
+        "bench_gbp": 1500.0,
+        "bench_pct": 0.0,
+        "alpha_pct": 0.0,
+        "cash_gbp": 1500.0,
+        "exposure_pct": 0.0,
+        "events": []
+      },
+      {
+        "date": "11-12",
+        "full_date": "2026-11-12",
+        "is_anchor": false,
+        "nav_gbp": 1497.34,
+        "return_pct": -0.18,
+        "bench_gbp": 1500.0,
+        "bench_pct": 0.0,
+        "alpha_pct": -0.18,
+        "cash_gbp": 1190.06,
+        "exposure_pct": 20.5,
+        "events": [
+          {
+            "action": "BUY",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "amount_gbp": 20.11,
+            "capital_pct": 1.3,
+            "model": "Quant Rule Engine",
+            "summary": "【多因子量化+资讯研判】Alphabet (Google) 当前价 295.0，RSI(14) 为 35.6，5日变动 +4.4%，20日均线 305.47。技术面赔率优良，分批建仓 £20.00。"
+          },
+          {
+            "action": "BUY",
+            "symbol": "AAPL",
+            "name": "Apple",
+            "amount_gbp": 149.9,
+            "capital_pct": 10.0,
+            "model": "gemini-4-argon",
+            "summary": "1. 新闻面研判：当前市场受NVDA核心管理层辞职的突发黑天鹅冲击，半导体及高波动AI算力板块面临剧烈震荡。然而宏观新闻显示『SPY大举买入Apple领跑』，个股新闻明确指出『Apple Stock Called Safe Haven, Hits Record High（苹果被称为避风港，创历史新高）』，机构资金正在从"
+          },
+          {
+            "action": "BUY",
+            "symbol": "MSFT",
+            "name": "Microsoft",
+            "amount_gbp": 139.93,
+            "capital_pct": 9.3,
+            "model": "gemini-4-argon",
+            "summary": "1. 新闻面研判：受NVDA管理层人事动荡黑天鹅影响，市场资金正加速从单一算力硬件向自研AI芯片及应用生态巨头切换。实时新闻显示，微软因与Anthropic深度绑定（Anthropic IPO估值达2718亿美元）以及云生态优势，携手Alphabet成为承接NVDA溢出资金的核心赢家（新闻明确提及『NVIDIA’s L"
+          }
+        ]
+      },
+      {
+        "date": "11-13",
+        "full_date": "2026-11-13",
+        "is_anchor": false,
+        "nav_gbp": 1498.11,
+        "return_pct": -0.13,
+        "bench_gbp": 1482.8,
+        "bench_pct": -1.15,
+        "alpha_pct": 1.02,
+        "cash_gbp": 642.23,
+        "exposure_pct": 57.1,
+        "events": [
+          {
+            "action": "BUY",
+            "symbol": "AMZN",
+            "name": "Amazon",
+            "amount_gbp": 150.28,
+            "capital_pct": 10.0,
+            "model": "gemini-4-argon",
+            "summary": "今日已执行交易为0笔，当前可用现金充裕（£1190.06），且目前尚未持有AMZN仓位。相比已重仓的AAPL/MSFT和处于均线压制下的GOOGL，建仓AMZN既能捕捉高量化得分+机构利好的共振机会，又能有效分散持仓结构，故决定买入£150。"
+          },
+          {
+            "action": "BUY",
+            "symbol": "AAPL",
+            "name": "Apple",
+            "amount_gbp": 150.2,
+            "capital_pct": 10.0,
+            "model": "gemini-3.1-pro-preview",
+            "summary": "今日仅操作1笔AMZN买入，当前可用现金充裕(£1039.78)。AAPL利好有资金面及产品发布双重印证，盘面无黑天鹅风险。当前AAPL持仓约£150，加仓£150后总持仓约£300，远低于£600的单票上限，仓位与节奏控制良好，果断买入。"
+          },
+          {
+            "action": "BUY",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "amount_gbp": 130.18,
+            "capital_pct": 8.7,
+            "model": "gemini-4-argon",
+            "summary": "今日仅执行过1笔AMZN买入，未操作过GOOGL；当前沙盒中GOOGL持仓市值仅£20.15，远低于AAPL/AMZN/MSFT（约£140~£150）的配置权重。在可用现金充裕（£1039.78）的情况下，逢日内小幅回调补齐GOOGL仓位至均衡水平（买入£130），符合分批建仓与风险分散原则。"
+          },
+          {
+            "action": "BUY",
+            "symbol": "AAPL",
+            "name": "Apple",
+            "amount_gbp": 117.17,
+            "capital_pct": 7.8,
+            "model": "Quant Rule Engine",
+            "summary": "【多因子量化+资讯研判】Apple 当前价 357.03，RSI(14) 为 58.9，5日变动 +4.28%，20日均线 346.19。最新资讯「JardogsHealth Forms Strategic Advisory Council with Leaders from Discover Card, MTV, D"
+          }
+        ]
+      },
+      {
+        "date": "11-16",
+        "full_date": "2026-11-16",
+        "is_anchor": false,
+        "nav_gbp": 1483.91,
+        "return_pct": -1.07,
+        "bench_gbp": 1477.42,
+        "bench_pct": -1.51,
+        "alpha_pct": 0.43,
+        "cash_gbp": 788.01,
+        "exposure_pct": 46.9,
+        "events": [
+          {
+            "action": "SELL",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "amount_gbp": 145.78,
+            "capital_pct": 9.7,
+            "model": "Quant Rule Engine",
+            "summary": "触发趋势出场：上一交易日收盘 295.77 跌破 200 日均线 338.4803（当前持仓收益率 -2.9%），全部卖出，等待重新站上均线。"
+          }
+        ]
+      },
+      {
+        "date": "11-17",
+        "full_date": "2026-11-17",
+        "is_anchor": false,
+        "nav_gbp": 1481.16,
+        "return_pct": -1.26,
+        "bench_gbp": 1442.74,
+        "bench_pct": -3.82,
+        "alpha_pct": 2.56,
+        "cash_gbp": 637.18,
+        "exposure_pct": 57.0,
+        "events": [
+          {
+            "action": "BUY",
+            "symbol": "VUAG.L",
+            "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+            "amount_gbp": 150.83,
+            "capital_pct": 10.1,
+            "model": "gemini-4-argon",
+            "summary": "今日已执行交易0笔，当前账户现金充裕（£788.01），且此前持仓全部集中于美股科技巨头（AAPL、MSFT、AMZN）。在单一科技股面临财报波动的背景下，逢低买入£150的标普500宽基ETF（VUAGl_EQ），既符合低RSI与长期趋势向上的量化标准，又能有效平滑组合波动。"
+          }
+        ]
+      },
+      {
+        "date": "11-18",
+        "full_date": "2026-11-18",
+        "is_anchor": false,
+        "nav_gbp": 1486.11,
+        "return_pct": -0.93,
+        "bench_gbp": 1448.12,
+        "bench_pct": -3.46,
+        "alpha_pct": 2.53,
+        "cash_gbp": 346.52,
+        "exposure_pct": 76.7,
+        "events": [
+          {
+            "action": "BUY",
+            "symbol": "VUAG.L",
+            "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+            "amount_gbp": 150.46,
+            "capital_pct": 10.0,
+            "model": "gemini-4-argon",
+            "summary": "今日已操作0笔，当前可用现金£637.18充裕，VUAGl_EQ现有持仓仅£150.97，距离£600单票上限空间巨大。相比之下，AAPL仓位已达£415.90，AMZN的RSI为64.4偏高，MSFT短期均线承压且量化分较低（17.2），因此今日首选确定性最高的宽基ETF逢低加仓£150。"
+          },
+          {
+            "action": "BUY",
+            "symbol": "MSFT",
+            "name": "Microsoft",
+            "amount_gbp": 140.2,
+            "capital_pct": 9.3,
+            "model": "gemini-4-argon",
+            "summary": "今日早些时候已在英股时段加仓大盘ETF（VUAGl_EQ），目前可用现金£486.72依然充裕。审视当前持仓：AAPL持仓已达£414（占比偏高），AMZN的RSI达66.2（偏热不宜追高），而MSFT当前持仓仅£135.95，仓位较轻。趁MSFT回调至RSI 43附近顺势加仓£140，既符合不追高原则，又能使组合核心"
+          }
+        ]
+      },
+      {
+        "date": "11-19",
+        "full_date": "2026-11-19",
+        "is_anchor": false,
+        "nav_gbp": 1475.37,
+        "return_pct": -1.64,
+        "bench_gbp": 1451.34,
+        "bench_pct": -3.24,
+        "alpha_pct": 1.6,
+        "cash_gbp": 346.52,
+        "exposure_pct": 76.5,
+        "events": []
+      },
+      {
+        "date": "11-20",
+        "full_date": "2026-11-20",
+        "is_anchor": false,
+        "nav_gbp": 1447.78,
+        "return_pct": -3.48,
+        "bench_gbp": 1403.23,
+        "bench_pct": -6.45,
+        "alpha_pct": 2.97,
+        "cash_gbp": 346.52,
+        "exposure_pct": 76.1,
+        "events": []
+      },
+      {
+        "date": "11-23",
+        "full_date": "2026-11-23",
+        "is_anchor": false,
+        "nav_gbp": 1471.13,
+        "return_pct": -1.92,
+        "bench_gbp": 1451.34,
+        "bench_pct": -3.24,
+        "alpha_pct": 1.32,
+        "cash_gbp": 246.37,
+        "exposure_pct": 83.3,
+        "events": [
+          {
+            "action": "BUY",
+            "symbol": "MSFT",
+            "name": "Microsoft",
+            "amount_gbp": 100.15,
+            "capital_pct": 6.7,
+            "model": "gemini-4-neon",
+            "summary": "今日尚未执行任何交易，当前可用现金£346.52（约占总本金23.1%），MSFT现有持仓£275.97（微亏-1.48%，当前价格低于持仓均价）。考虑到宏观波动率处于高位、白名单多数标的仍在200日均线下方，本次采取克制分批加仓策略，仅投入£100增持MSFT，加仓后单票仓位约£376（远低于£600上限），同时保留"
+          }
+        ]
+      },
+      {
+        "date": "11-24",
+        "full_date": "2026-11-24",
+        "is_anchor": false,
+        "nav_gbp": 1475.95,
+        "return_pct": -1.6,
+        "bench_gbp": 1421.24,
+        "bench_pct": -5.25,
+        "alpha_pct": 3.65,
+        "cash_gbp": 246.37,
+        "exposure_pct": 83.3,
+        "events": []
+      },
+      {
+        "date": "11-25",
+        "full_date": "2026-11-25",
+        "is_anchor": false,
+        "nav_gbp": 1457.45,
+        "return_pct": -2.84,
+        "bench_gbp": 1393.82,
+        "bench_pct": -7.08,
+        "alpha_pct": 4.24,
+        "cash_gbp": 246.37,
+        "exposure_pct": 83.1,
+        "events": []
+      },
+      {
+        "date": "11-26",
+        "full_date": "2026-11-26",
+        "is_anchor": false,
+        "nav_gbp": 1466.17,
+        "return_pct": -2.26,
+        "bench_gbp": 1436.02,
+        "bench_pct": -4.27,
+        "alpha_pct": 2.01,
+        "cash_gbp": 544.85,
+        "exposure_pct": 62.8,
+        "events": [
+          {
+            "action": "SELL",
+            "symbol": "VUAG.L",
+            "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+            "amount_gbp": 298.48,
+            "capital_pct": 19.9,
+            "model": "Quant Rule Engine",
+            "summary": "触发趋势出场：上一交易日收盘 103.7 低于 200 日均线 106.0778（偏离 -2.24%，超过 2% 缓冲带；当前持仓收益率 -0.8%），全部卖出，等收盘重新高于均线 2% 以上再考虑买回。"
+          }
+        ]
+      },
+      {
+        "date": "11-27",
+        "full_date": "2026-11-27",
+        "is_anchor": false,
+        "nav_gbp": 1477.99,
+        "return_pct": -1.47,
+        "bench_gbp": 1446.77,
+        "bench_pct": -3.55,
+        "alpha_pct": 2.08,
+        "cash_gbp": 424.65,
+        "exposure_pct": 71.3,
+        "events": [
+          {
+            "action": "BUY",
+            "symbol": "MSFT",
+            "name": "Microsoft",
+            "amount_gbp": 120.2,
+            "capital_pct": 8.0,
+            "model": "gemini-4-neon",
+            "summary": "今日尚未交易，当前MSFT持仓£363.16（浮亏4.5%），距离£600单票上限仍有较大空间。考虑到股价仍位于20日均线（515.13）下方、右侧反转尚未完全确认，放弃满额£180追进，采取分批节奏加仓£120，使MSFT总仓位升至约£483的同时保留£424.85现金缓冲，兼顾高胜率左侧回踩布局与组合灵活性。"
+          }
+        ]
+      },
+      {
+        "date": "11-30",
+        "full_date": "2026-11-30",
+        "is_anchor": false,
+        "nav_gbp": 1468.68,
+        "return_pct": -2.09,
+        "bench_gbp": 1466.13,
+        "bench_pct": -2.26,
+        "alpha_pct": 0.17,
+        "cash_gbp": 204.24,
+        "exposure_pct": 86.1,
+        "events": [
+          {
+            "action": "BUY",
+            "symbol": "AAPL",
+            "name": "Apple",
+            "amount_gbp": 120.22,
+            "capital_pct": 8.0,
+            "model": "gemini-4-neon",
+            "summary": "现有三只持仓均在200日均线上方且无基本面崩盘利空，严格执行持股不动规则。今日尚未交易，AAPL具备新闻催化+量化最高分+均线多头支撑三重共振，胜率最高；考虑到AAPL已有£423持仓且META、VUAG、ISF均已站上200日均线并逼近+2%买入区，本笔控制加仓规模为£120，既顺势放大优势仓位（总仓约£543，低于"
+          },
+          {
+            "action": "BUY",
+            "symbol": "AMZN",
+            "name": "Amazon",
+            "amount_gbp": 100.19,
+            "capital_pct": 6.7,
+            "model": "gemini-4-neon",
+            "summary": "当前AMZN持仓成本仅£150.28（约占总本金10%），在三大持仓中权重偏低。考虑到AMZN尚未完全突破20日均线且quant_score温和，控制本次加仓金额为£100.00（占可用现金£304.43的约三分之一），既能顺势加码相对强势标的并优化持仓结构，又保留了£204.43现金缓冲（高于单笔£180上限），以便"
+          }
+        ]
+      },
+      {
+        "date": "12-01",
+        "full_date": "2026-12-01",
+        "is_anchor": false,
+        "nav_gbp": 1462.25,
+        "return_pct": -2.52,
+        "bench_gbp": 1480.91,
+        "bench_pct": -1.27,
+        "alpha_pct": -1.24,
+        "cash_gbp": 54.05,
+        "exposure_pct": 96.3,
+        "events": [
+          {
+            "action": "BUY",
+            "symbol": "VUAG.L",
+            "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+            "amount_gbp": 100.11,
+            "capital_pct": 6.7,
+            "model": "gemini-4-neon",
+            "summary": "当前组合86%资金高度集中于3只美股科技个股，可用现金£204.24，今日尚无交易。以£100小幅建仓VUAGl_EQ既能顺应大盘与半导体/AI板块回暖趋势、降低单票集中度，又能保留£104.24现金作为后续缓冲（如META或ISF后续突破买点或MSFT企稳时再行调配），攻守节奏合理。"
+          },
+          {
+            "action": "BUY",
+            "symbol": "AMZN",
+            "name": "Amazon",
+            "amount_gbp": 50.08,
+            "capital_pct": 3.3,
+            "model": "gemini-4-neon",
+            "summary": "组合当前已投仓位约93%，今日已买入£100.11的VUAG，但尚未加仓AMZN；且AMZN现有持仓£251.10明显低于AAPL（£534）与MSFT（£473），具备补仓平衡空间。因此决定以£50小步加仓AMZN，既顺势把握新闻与量化共振的高胜率买点，又保留£54.13可用现金，为明日META若确认突破200日线+"
+          }
+        ]
+      },
+      {
+        "date": "12-02",
+        "full_date": "2026-12-02",
+        "is_anchor": false,
+        "nav_gbp": 1465.61,
+        "return_pct": -2.29,
+        "bench_gbp": 1481.72,
+        "bench_pct": -1.22,
+        "alpha_pct": -1.07,
+        "cash_gbp": 54.05,
+        "exposure_pct": 96.3,
+        "events": []
+      },
+      {
+        "date": "12-03",
+        "full_date": "2026-12-03",
+        "is_anchor": false,
+        "nav_gbp": 1445.28,
+        "return_pct": -3.65,
+        "bench_gbp": 1486.83,
+        "bench_pct": -0.88,
+        "alpha_pct": -2.77,
+        "cash_gbp": 18.98,
+        "exposure_pct": 98.7,
+        "events": [
+          {
+            "action": "BUY",
+            "symbol": "META",
+            "name": "Meta Platforms",
+            "amount_gbp": 35.07,
+            "capital_pct": 2.3,
+            "model": "gemini-4-hydrogen",
+            "summary": "今日此前 0 笔操作，组合当前过度集中于 AAPL/MSFT/AMZN 且尚未配置 Meta。当前未触发任何硬性卖出条件（无持仓跌破 200 日均线且无单日 \u003c=-3% 重大利空）。选择建仓 £35.00 FB_US_EQ（符合 £15~£54 约束），既能优化多头分散度、捕捉均线支撑回踩机会，又保留 £19.05 现"
+          }
+        ]
+      },
+      {
+        "date": "12-04",
+        "full_date": "2026-12-04",
+        "is_anchor": false,
+        "nav_gbp": 1425.65,
+        "return_pct": -4.96,
+        "bench_gbp": 1467.74,
+        "bench_pct": -2.15,
+        "alpha_pct": -2.81,
+        "cash_gbp": 18.98,
+        "exposure_pct": 98.7,
+        "events": []
+      },
+      {
+        "date": "12-07",
+        "full_date": "2026-12-07",
+        "is_anchor": false,
+        "nav_gbp": 1438.56,
+        "return_pct": -4.1,
+        "bench_gbp": 1446.77,
+        "bench_pct": -3.55,
+        "alpha_pct": -0.55,
+        "cash_gbp": 0.97,
+        "exposure_pct": 99.9,
+        "events": [
+          {
+            "action": "BUY",
+            "symbol": "AAPL",
+            "name": "Apple",
+            "amount_gbp": 18.01,
+            "capital_pct": 1.2,
+            "model": "gemini-4-neon",
+            "summary": "今日尚未执行交易（0笔），账户剩余现金£18.98（占总资产仅1.3%）。虽AAPL现有持仓£530.96占比较高，但加仓£18后总持仓约£549，仍低于£600单票上限且留有安全余量；在科技硬件大跌的盘面中，将剩余零散现金投入趋势最强劲、具备避险属性且RSI处于健康低位的AAPL，性价比较高，故决定买入£18的AAP"
+          }
+        ]
+      },
+      {
+        "date": "12-08",
+        "full_date": "2026-12-08",
+        "is_anchor": false,
+        "nav_gbp": 1467.83,
+        "return_pct": -2.14,
+        "bench_gbp": 1443.82,
+        "bench_pct": -3.75,
+        "alpha_pct": 1.6,
+        "cash_gbp": 0.97,
+        "exposure_pct": 99.9,
+        "events": []
+      },
+      {
+        "date": "12-09",
+        "full_date": "2026-12-09",
+        "is_anchor": false,
+        "nav_gbp": 1441.97,
+        "return_pct": -3.87,
+        "bench_gbp": 1449.73,
+        "bench_pct": -3.35,
+        "alpha_pct": -0.52,
+        "cash_gbp": 0.97,
+        "exposure_pct": 99.9,
+        "events": []
+      },
+      {
+        "date": "12-10",
+        "full_date": "2026-12-10",
+        "is_anchor": false,
+        "nav_gbp": 1395.43,
+        "return_pct": -6.97,
+        "bench_gbp": 1435.48,
+        "bench_pct": -4.3,
+        "alpha_pct": -2.67,
+        "cash_gbp": 0.97,
+        "exposure_pct": 99.9,
+        "events": []
+      },
+      {
+        "date": "12-11",
+        "full_date": "2026-12-11",
+        "is_anchor": false,
+        "nav_gbp": 1408.74,
+        "return_pct": -6.08,
+        "bench_gbp": 1436.29,
+        "bench_pct": -4.25,
+        "alpha_pct": -1.84,
+        "cash_gbp": 0.97,
+        "exposure_pct": 99.9,
+        "events": []
+      }
+    ],
+    "trades": [
+      {
+        "kind": "TRADE",
+        "date": "2026-12-07",
+        "timestamp": "2026-12-07 20:08 UTC",
+        "action": "BUY",
+        "ticker": "AAPL_US_EQ",
+        "symbol": "AAPL",
+        "name": "Apple",
+        "amount_gbp": 18.01,
+        "capital_pct": 1.2,
+        "fill_price": 348.35,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-neon",
+        "step_news": "宏观面整体震荡，消费板块偏弱；半导体链条遭遇重挫，NVDA因高管丑闻及合规风波暴跌6.58%，TSMC受Nvidia台湾出货审查拖累大跌5.02%。在此风险偏好分化背景下，资金向防御性大科技集中：Apple迎来Evercore ISI将其定性为大科技中罕见的『超级必需品/避风港』的看多催化，并传出正考虑推出AI Agent应用商店的消息，消息面偏暖且与盘中逆势走强相互印证；Amazon虽获TD Cowen列为2027首选，但短线盘面反馈平淡。",
+        "step_quant": "当前所有白名单标的中，满足buy_allowed且开盘可交易的仅剩AAPL与AMZN。AAPL最新价348.31美元，高于200日均线12.65%（趋势最稳固），RSI-14为44.7（处于30~60极健康区间，无追高风险），quant_score为13.9，在5日温和回踩-1.61%后今日逆势收涨+0.71%，紧贴5日均线（348.63）企稳；相比之下AMZN量化得分仅9.0，价格仍明显低于5日及20日均线且距200日均线缓冲仅+2.85%，企稳信号弱于AAPL。持仓方面无标的触发单日跌幅超3%的重大利空卖出条件。",
+        "step_risk": "今日尚未执行交易（0笔），账户剩余现金£18.98（占总资产仅1.3%）。虽AAPL现有持仓£530.96占比较高，但加仓£18后总持仓约£549，仍低于£600单票上限且留有安全余量；在科技硬件大跌的盘面中，将剩余零散现金投入趋势最强劲、具备避险属性且RSI处于健康低位的AAPL，性价比较高，故决定买入£18的AAPL_US_EQ。",
+        "cot_en": "Analysis and Decision: AAPL Buy Okay, here's the breakdown of my thinking: First, I meticulously reviewed the account's constraints and current status. Total capital: £1500.00; available cash: £18.98; single stock li...",
+        "plain_summary": "今日尚未执行交易（0笔），账户剩余现金£18.98（占总资产仅1.3%）。虽AAPL现有持仓£530.96占比较高，但加仓£18后总持仓约£549，仍低于£600单票上限且留有安全余量；在科技硬件大跌的盘面中，将剩余零散现金投入趋势最强劲、具备避险属性且RSI处于健康低位的AAPL，性价比较高，故决定买入£18的AAP"
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-12-03",
+        "timestamp": "2026-12-03 16:31 UTC",
+        "action": "BUY",
+        "ticker": "FB_US_EQ",
+        "symbol": "META",
+        "name": "Meta Platforms",
+        "amount_gbp": 35.07,
+        "capital_pct": 2.3,
+        "fill_price": 635.0,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-hydrogen",
+        "step_news": "",
+        "step_quant": "今日此前 0 笔操作，组合当前过度集中于 AAPL/MSFT/AMZN 且尚未配置 Meta。当前未触发任何硬性卖出条件（无持仓跌破 200 日均线且无单日 \u003c=-3% 重大利空）。选择建仓 £35.00 FB_US_EQ（符合 £15~£54 约束），既能优化多头分散度、捕捉均线支撑回踩机会，又保留 £19.05 现金留作后续机动，节奏稳健。",
+        "step_risk": "",
+        "cot_en": "Actionable Insight: Meta Platforms (FB_US_EQ) Buy Opportunity Okay, let's break this down. With £54.05 in cash and a £1500 portfolio, I need to make a strategic move. Looking at my current holdings, AAPL, MSFT, and A...",
+        "plain_summary": "今日此前 0 笔操作，组合当前过度集中于 AAPL/MSFT/AMZN 且尚未配置 Meta。当前未触发任何硬性卖出条件（无持仓跌破 200 日均线且无单日 \u003c=-3% 重大利空）。选择建仓 £35.00 FB_US_EQ（符合 £15~£54 约束），既能优化多头分散度、捕捉均线支撑回踩机会，又保留 £19.05 现"
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-12-01",
+        "timestamp": "2026-12-01 20:08 UTC",
+        "action": "BUY",
+        "ticker": "AMZN_US_EQ",
+        "symbol": "AMZN",
+        "name": "Amazon",
+        "amount_gbp": 50.08,
+        "capital_pct": 3.3,
+        "fill_price": 260.34,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-neon",
+        "step_news": "宏观新闻显示资金回流半导体与AI板块（NVDA涨3.03%、TSM涨3.61%、META涨2.81%予以盘面佐证）。个股方面，AMZN迎来多重实质利好：AWS主题演讲发布新AI模型与自研AI芯片路线图（瞄准2027年对标英伟达）、以AI办公应用切入MSFT腹地，叠加“网购星期一”创历史销售纪录提振电商基本面。已持仓中，MSFT受竞争消息拖累跌2.2%、AAPL受OpenAI诉讼扩展消息微跌0.83%，均未构成颠覆基本面的重大利空，不触发主观卖出。",
+        "step_quant": "当前开盘且允许买入（market_open且buy_allowed均为true）的标的仅剩AMZN、AAPL、MSFT三只。其中AMZN表现最优：收盘站稳200日均线上方5.04%，现价260.30美元已重新收复5日线（253.98）与20日线（259.36），1日/5日动量转正（+0.60%/+1.92%），RSI-14为43.6处于30~60极佳健康区间，quant_score达17.6；MSFT虽超卖（RSI 20.3）但quant_score仅6.0且明显弱于均线，不宜接飞刀；AAPL已有£534高仓位且当日走弱。此外，META今日大涨2.81%至651.29，已实质高于200日线逾3.8%，但因昨日收盘仍在缓冲带内（trend_zone为hold）今日暂不可买，明日大概率解锁。",
+        "step_risk": "组合当前已投仓位约93%，今日已买入£100.11的VUAG，但尚未加仓AMZN；且AMZN现有持仓£251.10明显低于AAPL（£534）与MSFT（£473），具备补仓平衡空间。因此决定以£50小步加仓AMZN，既顺势把握新闻与量化共振的高胜率买点，又保留£54.13可用现金，为明日META若确认突破200日线+2%缓冲带后的建仓预留弹药。",
+        "cot_en": "Analysis and Action Plan Okay, let's break this down systematically. My primary goal here is to optimize the portfolio given the current market data and my constraints. Right now, I have £104.13 in cash and need to m...",
+        "plain_summary": "组合当前已投仓位约93%，今日已买入£100.11的VUAG，但尚未加仓AMZN；且AMZN现有持仓£251.10明显低于AAPL（£534）与MSFT（£473），具备补仓平衡空间。因此决定以£50小步加仓AMZN，既顺势把握新闻与量化共振的高胜率买点，又保留£54.13可用现金，为明日META若确认突破200日线+"
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-12-01",
+        "timestamp": "2026-12-01 15:08 UTC",
+        "action": "BUY",
+        "ticker": "VUAGl_EQ",
+        "symbol": "VUAG.L",
+        "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+        "amount_gbp": 100.11,
+        "capital_pct": 6.7,
+        "fill_price": 109.88,
+        "currency": "GBP",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-neon",
+        "step_news": "宏观新闻显示盘前美股期货及ETF走高，资金重新回流半导体与AI板块（盘面表现为NVDA涨3.33%、META涨2.15%、TSM涨1.46%），而现有三大科技重仓股（AAPL、MSFT、AMZN）今日小幅回调且均无经数据证实的重大利空，因此持仓继续按兵不动。",
+        "step_quant": "当前允许买入的4只标的（VUAG、AAPL、MSFT、AMZN）中：MSFT的RSI仅21.4且跌破5日/20日均线，仍处下跌惯性不宜接飞刀；AAPL与AMZN已分别持仓约£534和£249，今日均小幅收跌。反观VUAGl_EQ（标普500 ETF），现价£109.74高于200日均线2.68%（处于buy_ok区间），已同步站上5日均线（£107.40）与20日均线（£108.20），5日动量+3.78%、今日+0.61%，RSI-14为47.5处于30~60的健康区间，量价结构稳健。",
+        "step_risk": "当前组合86%资金高度集中于3只美股科技个股，可用现金£204.24，今日尚无交易。以£100小幅建仓VUAGl_EQ既能顺应大盘与半导体/AI板块回暖趋势、降低单票集中度，又能保留£104.24现金作为后续缓冲（如META或ISF后续突破买点或MSFT企稳时再行调配），攻守节奏合理。",
+        "cot_en": "Portfolio Optimization Decision Okay, here's my assessment of the situation. I've got £1500 total, with £204.24 in cash. My single trade limit is £180, and I can't put more than £600 into a single stock. My current h...",
+        "plain_summary": "当前组合86%资金高度集中于3只美股科技个股，可用现金£204.24，今日尚无交易。以£100小幅建仓VUAGl_EQ既能顺应大盘与半导体/AI板块回暖趋势、降低单票集中度，又能保留£104.24现金作为后续缓冲（如META或ISF后续突破买点或MSFT企稳时再行调配），攻守节奏合理。"
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-30",
+        "timestamp": "2026-11-30 16:08 UTC",
+        "action": "BUY",
+        "ticker": "AMZN_US_EQ",
+        "symbol": "AMZN",
+        "name": "Amazon",
+        "amount_gbp": 100.19,
+        "capital_pct": 6.7,
+        "fill_price": 256.93,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-neon",
+        "step_news": "宏观新闻偏中性（指数基金费率与防御股讨论为主），美股科技板块内部出现分化。个股方面，Amazon云大会（AWS大会）正式拉开帷幕并直接对标微软与英伟达，叠加“网购星期一”零售旺季背景，短线催化明确；关于关注自由现金流的评论属常规基本面讨论，未对盘面形成压制，当日股价逆势跑赢AAPL与MSFT。MSFT受云竞争消息与弱势技术面拖累，AAPL今日已加仓过。",
+        "step_quant": "当前允许买入（buy_allowed=true）且开盘的标的仅MSFT、AAPL、AMZN三只。MSFT虽处200日均线上方（+10.67%），但RSI-14仅20.8、quant_score为0且均线空头排列，叠加当前持仓已达£500.48，不宜逆势重仓接飞刀；AAPL今日已买£120.22且持仓£537.49接近上限，不重复加仓；AMZN收盘高于200日均线+3.29%（buy_ok），现价256.51美元（日内+0.94%，5日+3.93%），已站稳5日均线（252.55）并向上测试20日均线（258.51），RSI-14为43.7，处于30~60的健康启动区间，quant_score为9.4。",
+        "step_risk": "当前AMZN持仓成本仅£150.28（约占总本金10%），在三大持仓中权重偏低。考虑到AMZN尚未完全突破20日均线且quant_score温和，控制本次加仓金额为£100.00（占可用现金£304.43的约三分之一），既能顺势加码相对强势标的并优化持仓结构，又保留了£204.43现金缓冲（高于单笔£180上限），以便后续VUAG（现价已接近突破buy_ok阈值）或META转强时灵活出击。",
+        "cot_en": "Portfolio Decision: Buy AMZN_US_EQ Okay, let's break this down. My priority is disciplined capital allocation. I've got £1500 total, with £304.43 in available cash. My single trade cap is £180.00, and I'm mindful of ...",
+        "plain_summary": "当前AMZN持仓成本仅£150.28（约占总本金10%），在三大持仓中权重偏低。考虑到AMZN尚未完全突破20日均线且quant_score温和，控制本次加仓金额为£100.00（占可用现金£304.43的约三分之一），既能顺势加码相对强势标的并优化持仓结构，又保留了£204.43现金缓冲（高于单笔£180上限），以便"
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-30",
+        "timestamp": "2026-11-30 15:08 UTC",
+        "action": "BUY",
+        "ticker": "AAPL_US_EQ",
+        "symbol": "AAPL",
+        "name": "Apple",
+        "amount_gbp": 120.22,
+        "capital_pct": 8.0,
+        "fill_price": 357.08,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-neon",
+        "step_news": "宏观面美股期指与科技股周一盘前延续反弹，风险偏好回暖。个股方面，Postmedia与USA TODAY接连宣布与Apple合作将新闻内容接入Siri AI，形成清晰的AI生态催化；反观其他可买标的，MSFT面临Amazon推出AI办公应用的竞争头条压制，AMZN虽有AI办公新品但亦夹杂假日消费担忧的杂音。",
+        "step_quant": "当前仅AAPL、MSFT、AMZN处于buy_ok区：AAPL量化得分18.0居可买标的之首，现价356.84美元稳居SMA5(354.82)、SMA20(349.76)及SMA200(304.82，+17.62%)之上，呈标准多头排列，RSI-14为57.0处于30~60健康区间，且今日微调-0.47%提供良性回踩买点；对比之下，MSFT量化得分为0且仍深压于SMA20下方，AMZN量化得分仅8.7且现价(257.28)正受制于SMA20(258.55)阻力。",
+        "step_risk": "现有三只持仓均在200日均线上方且无基本面崩盘利空，严格执行持股不动规则。今日尚未交易，AAPL具备新闻催化+量化最高分+均线多头支撑三重共振，胜率最高；考虑到AAPL已有£423持仓且META、VUAG、ISF均已站上200日均线并逼近+2%买入区，本笔控制加仓规模为£120，既顺势放大优势仓位（总仓约£543，低于£600上限），又保留约£304现金以备后续新标的突破建仓。",
+        "cot_en": "Market Analysis and Strategy: A Deep Dive Okay, let's break down this market situation step-by-step, as I always do. First, the sandbox state is clear: I'm working with a £1500 starting capital, now with £424.65 in c...",
+        "plain_summary": "现有三只持仓均在200日均线上方且无基本面崩盘利空，严格执行持股不动规则。今日尚未交易，AAPL具备新闻催化+量化最高分+均线多头支撑三重共振，胜率最高；考虑到AAPL已有£423持仓且META、VUAG、ISF均已站上200日均线并逼近+2%买入区，本笔控制加仓规模为£120，既顺势放大优势仓位（总仓约£543，低于"
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-27",
+        "timestamp": "2026-11-27 15:07 UTC",
+        "action": "BUY",
+        "ticker": "MSFT_US_EQ",
+        "symbol": "MSFT",
+        "name": "Microsoft",
+        "amount_gbp": 120.2,
+        "capital_pct": 8.0,
+        "fill_price": 490.91,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-neon",
+        "step_news": "宏观面美股期货受科技股反弹提振偏暖。白名单可买标的中，MSFT参与日本AI数据中心谈判展现云与AI基建持续扩张；虽然AMZN关联新闻中出现涉多家云巨头的‘Market Chatter’安全传闻，但属未经核实的市场流言且股价未现恐慌抛压（MSFT企稳+0.01%、AMZN反而+2.41%）。现有持仓AMZN与AAPL均无经数据佐证的重大利空，继续持有。",
+        "step_quant": "当前仅MSFT与AAPL满足buy_allowed。对比二者：MSFT收盘高于200日均线10.13%（大趋势稳健），quant_score达35.7位列全市场第一，RSI-14回落至30.2处于健康区间下沿的深度超卖位，且今日股价490.00美元紧贴5日均线（490.62）出现止跌企稳迹象，盈亏比显著优于RSI已达64.7且quant_score仅8.0的AAPL。",
+        "step_risk": "今日尚未交易，当前MSFT持仓£363.16（浮亏4.5%），距离£600单票上限仍有较大空间。考虑到股价仍位于20日均线（515.13）下方、右侧反转尚未完全确认，放弃满额£180追进，采取分批节奏加仓£120，使MSFT总仓位升至约£483的同时保留£424.85现金缓冲，兼顾高胜率左侧回踩布局与组合灵活性。",
+        "cot_en": "Portfolio Analysis and Trade Decision Okay, let's break this down systematically. I have £1500 total capital with £544.85 available in cash, a £180 single trade cap, and a £600 single position limit. My current holdi...",
+        "plain_summary": "今日尚未交易，当前MSFT持仓£363.16（浮亏4.5%），距离£600单票上限仍有较大空间。考虑到股价仍位于20日均线（515.13）下方、右侧反转尚未完全确认，放弃满额£180追进，采取分批节奏加仓£120，使MSFT总仓位升至约£483的同时保留£424.85现金缓冲，兼顾高胜率左侧回踩布局与组合灵活性。"
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-26",
+        "timestamp": "2026-11-26 15:07 UTC",
+        "action": "SELL",
+        "ticker": "VUAGl_EQ",
+        "symbol": "VUAG.L",
+        "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+        "amount_gbp": 298.48,
+        "capital_pct": 19.9,
+        "fill_price": 106.82,
+        "currency": "GBP",
+        "realized_pnl_gbp": -2.81,
+        "realized_pnl_pct": -0.93,
+        "model": "Quant Rule Engine",
+        "step_news": "",
+        "step_quant": "触发趋势出场：上一交易日收盘 103.7 低于 200 日均线 106.0778（偏离 -2.24%，超过 2% 缓冲带；当前持仓收益率 -0.8%），全部卖出，等收盘重新高于均线 2% 以上再考虑买回。",
+        "step_risk": "",
+        "cot_en": "",
+        "plain_summary": "触发趋势出场：上一交易日收盘 103.7 低于 200 日均线 106.0778（偏离 -2.24%，超过 2% 缓冲带；当前持仓收益率 -0.8%），全部卖出，等收盘重新高于均线 2% 以上再考虑买回。"
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-23",
+        "timestamp": "2026-11-23 15:08 UTC",
+        "action": "BUY",
+        "ticker": "MSFT_US_EQ",
+        "symbol": "MSFT",
+        "name": "Microsoft",
+        "amount_gbp": 100.15,
+        "capital_pct": 6.7,
+        "fill_price": 505.19,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-neon",
+        "step_news": "宏观面上，华尔街波动率升至2025年4月以来新高且SPY昨日出现15.3亿美元资金流出，但今日全市场显著普涨反弹（且英伟达等受高波动事件驱动单日暴涨32.77%），需警惕高波动下的伪突破并坚持聚焦趋势稳健的核心资产。标的新闻面上，V2X扩大与微软在AI任务运营领域的合作，同时市场观点指出具备预付款与算力优势的头部云巨头在行业整合期更具护城河；其余持仓标的（AAPL、AMZN、VUAG）未见经数据佐证的重大基本面利空，维持持有。",
+        "step_quant": "当前白名单中仅MSFT与AAPL满足buy_allowed（收盘高于200日均线2%以上）。其中AAPL现价RSI-14为62.9、量化得分8.0且持仓已达£412.85，性价比一般；而MSFT现价$504.36较200日均线（$443.63）高出9.22%处于强劲上升趋势，RSI-14为45.0处于30~60的健康吸筹区间，量化得分13.5为可买标的最高，近5日仍微跌-2.63%且低于20日均线（$521.54），今日上涨4.09%重新站上5日均线（$500.34），属于上升趋势中的回踩企稳反弹而非追高。",
+        "step_risk": "今日尚未执行任何交易，当前可用现金£346.52（约占总本金23.1%），MSFT现有持仓£275.97（微亏-1.48%，当前价格低于持仓均价）。考虑到宏观波动率处于高位、白名单多数标的仍在200日均线下方，本次采取克制分批加仓策略，仅投入£100增持MSFT，加仓后单票仓位约£376（远低于£600上限），同时保留约£246.52（约16.4%）现金缓冲以应对后续市场波动。",
+        "cot_en": "My Analysis and Decision Alright, let's break this down systematically. Given the current market volatility – the highest since April 2025, according to the news – I need to be extra cautious. Institutional outflows ...",
+        "plain_summary": "今日尚未执行任何交易，当前可用现金£346.52（约占总本金23.1%），MSFT现有持仓£275.97（微亏-1.48%，当前价格低于持仓均价）。考虑到宏观波动率处于高位、白名单多数标的仍在200日均线下方，本次采取克制分批加仓策略，仅投入£100增持MSFT，加仓后单票仓位约£376（远低于£600上限），同时保留"
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-18",
+        "timestamp": "2026-11-18 20:07 UTC",
+        "action": "BUY",
+        "ticker": "MSFT_US_EQ",
+        "symbol": "MSFT",
+        "name": "Microsoft",
+        "amount_gbp": 140.2,
+        "capital_pct": 9.3,
+        "fill_price": 508.25,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-argon",
+        "step_news": "宏观面上，在英伟达财报后AI硬件板块承压的背景下，资金向具备稳健现金流与应用层落地能力的软件及生态巨头轮动。微软最新消息显示Elastic将Jina AI模型接入Microsoft Foundry，且Factory扩大与微软在企业级自主软件工程领域的合作，基本面AI生态持续扩张且无实质利空。",
+        "step_quant": "当前处于美股交易时段（market_open=true），满足交易条件。在所有可交易且站稳200日均线（trend_above=true，最新价508.24远高于SMA200的442.27）的美股标的中，MSFT经过近期小幅回调（5日涨跌幅-2.47%），RSI-14已回落至43.1的健康偏低区间，当日企稳微涨0.39%，量化得分16.3，兼具长期趋势支撑与短期逢低布局性价比。",
+        "step_risk": "今日早些时候已在英股时段加仓大盘ETF（VUAGl_EQ），目前可用现金£486.72依然充裕。审视当前持仓：AAPL持仓已达£414（占比偏高），AMZN的RSI达66.2（偏热不宜追高），而MSFT当前持仓仅£135.95，仓位较轻。趁MSFT回调至RSI 43附近顺势加仓£140，既符合不追高原则，又能使组合核心持仓结构更加均衡。",
+        "cot_en": "",
+        "plain_summary": "今日早些时候已在英股时段加仓大盘ETF（VUAGl_EQ），目前可用现金£486.72依然充裕。审视当前持仓：AAPL持仓已达£414（占比偏高），AMZN的RSI达66.2（偏热不宜追高），而MSFT当前持仓仅£135.95，仓位较轻。趁MSFT回调至RSI 43附近顺势加仓£140，既符合不追高原则，又能使组合核心"
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-18",
+        "timestamp": "2026-11-18 15:07 UTC",
+        "action": "BUY",
+        "ticker": "VUAGl_EQ",
+        "symbol": "VUAG.L",
+        "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+        "amount_gbp": 150.46,
+        "capital_pct": 10.0,
+        "fill_price": 108.06,
+        "currency": "GBP",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-argon",
+        "step_news": "宏观新闻显示SPY等大盘ETF资金持续买入Apple等核心权重股，市场虽有科技股分化，但标普500整体基本面稳健，无系统性黑天鹅风险。",
+        "step_quant": "VUAGl_EQ当前价格107.70英镑，稳居200日均线（105.81）上方（trend_above为true），长期上升趋势完好；近5日回调2.87%，RSI-14回落至37.3的健康偏超卖区间，quant_score达25.1，为当前所有可买标的最高分，具备极佳的均值回归与均线支撑买点。",
+        "step_risk": "今日已操作0笔，当前可用现金£637.18充裕，VUAGl_EQ现有持仓仅£150.97，距离£600单票上限空间巨大。相比之下，AAPL仓位已达£415.90，AMZN的RSI为64.4偏高，MSFT短期均线承压且量化分较低（17.2），因此今日首选确定性最高的宽基ETF逢低加仓£150。",
+        "cot_en": "",
+        "plain_summary": "今日已操作0笔，当前可用现金£637.18充裕，VUAGl_EQ现有持仓仅£150.97，距离£600单票上限空间巨大。相比之下，AAPL仓位已达£415.90，AMZN的RSI为64.4偏高，MSFT短期均线承压且量化分较低（17.2），因此今日首选确定性最高的宽基ETF逢低加仓£150。"
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-17",
+        "timestamp": "2026-11-17 16:08 UTC",
+        "action": "BUY",
+        "ticker": "VUAGl_EQ",
+        "symbol": "VUAG.L",
+        "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+        "amount_gbp": 150.83,
+        "capital_pct": 10.1,
+        "fill_price": 107.6,
+        "currency": "GBP",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-argon",
+        "step_news": "宏观上市场正在等待英伟达（Nvidia）财报，半导体与AI板块（NVDA、TSM、GOOGL）出现明显回调，市场情绪偏谨慎。已持仓的AAPL、MSFT、AMZN新闻面多为常规机构调仓或业务动态，无重大实质性利空，继续坚定持有。",
+        "step_quant": "在符合200日均线上方（trend_above=true）的可买标的中，VUAGl_EQ（标普500 ETF）当前量化得分最高（30.8），价格回踩接近200日均线（105.77）支撑，且RSI-14降至33.5的近超卖健康区间，具备极佳的均值回归与分散配置价值。",
+        "step_risk": "今日已执行交易0笔，当前账户现金充裕（£788.01），且此前持仓全部集中于美股科技巨头（AAPL、MSFT、AMZN）。在单一科技股面临财报波动的背景下，逢低买入£150的标普500宽基ETF（VUAGl_EQ），既符合低RSI与长期趋势向上的量化标准，又能有效平滑组合波动。",
+        "cot_en": "",
+        "plain_summary": "今日已执行交易0笔，当前账户现金充裕（£788.01），且此前持仓全部集中于美股科技巨头（AAPL、MSFT、AMZN）。在单一科技股面临财报波动的背景下，逢低买入£150的标普500宽基ETF（VUAGl_EQ），既符合低RSI与长期趋势向上的量化标准，又能有效平滑组合波动。"
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-16",
+        "timestamp": "2026-11-16 15:07 UTC",
+        "action": "SELL",
+        "ticker": "GOOGL_US_EQ",
+        "symbol": "GOOGL",
+        "name": "Alphabet (Google)",
+        "amount_gbp": 145.78,
+        "capital_pct": 9.7,
+        "fill_price": 286.84,
+        "currency": "USD",
+        "realized_pnl_gbp": -4.51,
+        "realized_pnl_pct": -3.0,
+        "model": "Quant Rule Engine",
+        "step_news": "",
+        "step_quant": "触发趋势出场：上一交易日收盘 295.77 跌破 200 日均线 338.4803（当前持仓收益率 -2.9%），全部卖出，等待重新站上均线。",
+        "step_risk": "",
+        "cot_en": "",
+        "plain_summary": "触发趋势出场：上一交易日收盘 295.77 跌破 200 日均线 338.4803（当前持仓收益率 -2.9%），全部卖出，等待重新站上均线。"
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-13",
+        "timestamp": "2026-11-13 20:44 UTC",
+        "action": "BUY",
+        "ticker": "AAPL_US_EQ",
+        "symbol": "AAPL",
+        "name": "Apple",
+        "amount_gbp": 117.17,
+        "capital_pct": 7.8,
+        "fill_price": 356.01,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "Quant Rule Engine",
+        "step_news": "",
+        "step_quant": "【多因子量化+资讯研判】Apple 当前价 357.03，RSI(14) 为 58.9，5日变动 +4.28%，20日均线 346.19。最新资讯「JardogsHealth Forms Strategic Advisory Council with Leaders from Discover Card, MTV, DoorDash and Apple」；技术面赔率优良，分批建仓 £117.00。",
+        "step_risk": "",
+        "cot_en": "",
+        "plain_summary": "【多因子量化+资讯研判】Apple 当前价 357.03，RSI(14) 为 58.9，5日变动 +4.28%，20日均线 346.19。最新资讯「JardogsHealth Forms Strategic Advisory Council with Leaders from Discover Card, MTV, D"
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-13",
+        "timestamp": "2026-11-13 19:07 UTC",
+        "action": "BUY",
+        "ticker": "GOOGL_US_EQ",
+        "symbol": "GOOGL",
+        "name": "Alphabet (Google)",
+        "amount_gbp": 130.18,
+        "capital_pct": 8.7,
+        "fill_price": 295.39,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-argon",
+        "step_news": "宏观上PPI通胀低于预期、SPY等大型ETF持续净流入；个股层面，GOOGL获汇丰（HSBC）列为逢低买入首选，且新发布的Gemini 4系列与AI硬件带来基本面催化，无实质性利空（相比之下NVDA深陷高管变动与暴跌，META面临诉讼和解与航司封禁AI代理的杂音）。",
+        "step_quant": "GOOGL当前处于开盘状态（market_open=true），quant_score高达17.6，5日动量+3.73%，现价（295.41）稳健站上5日均线（292.62），且RSI-14为38.3，处于30~60的黄金低位修复区间，安全边际极高。",
+        "step_risk": "今日仅执行过1笔AMZN买入，未操作过GOOGL；当前沙盒中GOOGL持仓市值仅£20.15，远低于AAPL/AMZN/MSFT（约£140~£150）的配置权重。在可用现金充裕（£1039.78）的情况下，逢日内小幅回调补齐GOOGL仓位至均衡水平（买入£130），符合分批建仓与风险分散原则。",
+        "cot_en": "Portfolio Review and Strategic Investment Okay, time to assess the current portfolio and see where the market's leading me. Let's see... my holdings right now are GOOGL, AAPL, MSFT, and AMZN, and I've got a bit of ca...",
+        "plain_summary": "今日仅执行过1笔AMZN买入，未操作过GOOGL；当前沙盒中GOOGL持仓市值仅£20.15，远低于AAPL/AMZN/MSFT（约£140~£150）的配置权重。在可用现金充裕（£1039.78）的情况下，逢日内小幅回调补齐GOOGL仓位至均衡水平（买入£130），符合分批建仓与风险分散原则。"
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-13",
+        "timestamp": "2026-11-13 18:12 UTC",
+        "action": "BUY",
+        "ticker": "AAPL_US_EQ",
+        "symbol": "AAPL",
+        "name": "Apple",
+        "amount_gbp": 150.2,
+        "capital_pct": 10.0,
+        "fill_price": 357.56,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-3.1-pro-preview",
+        "step_news": "宏观面上PPI通胀回落利好美股，且SPY等大型ETF出现针对Apple的巨额资金净流入。个股层面，苹果Siri AI驱动的HomeView等新硬件上市，直接提振了基本面预期；且英伟达因CEO离职风波暴跌，资金有避险转向苹果等稳健科技巨头的迹象。",
+        "step_quant": "AAPL当前量化得分高达18.0，RSI为59.2处于健康区间（无超买风险），最新价(357.66)稳站5日均线(353.47)与20日均线(346.22)之上，呈典型多头排列。",
+        "step_risk": "今日仅操作1笔AMZN买入，当前可用现金充裕(£1039.78)。AAPL利好有资金面及产品发布双重印证，盘面无黑天鹅风险。当前AAPL持仓约£150，加仓£150后总持仓约£300，远低于£600的单票上限，仓位与节奏控制良好，果断买入。",
+        "cot_en": "Quant \u0026 Macro Portfolio Management: AAPL Buy Signal — Alright, here's the scenario: I'm acting as a quant and macro AI trader with a £1500 p...",
+        "plain_summary": "今日仅操作1笔AMZN买入，当前可用现金充裕(£1039.78)。AAPL利好有资金面及产品发布双重印证，盘面无黑天鹅风险。当前AAPL持仓约£150，加仓£150后总持仓约£300，远低于£600的单票上限，仓位与节奏控制良好，果断买入。"
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-13",
+        "timestamp": "2026-11-13 16:27 UTC",
+        "action": "BUY",
+        "ticker": "AMZN_US_EQ",
+        "symbol": "AMZN",
+        "name": "Amazon",
+        "amount_gbp": 150.28,
+        "capital_pct": 10.0,
+        "fill_price": 265.01,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-argon",
+        "step_news": "宏观面上PPI通胀低于预期利好大盘，SPY等大型ETF持续净流入；个股层面，NVDA陷入高管变动传闻与5日暴跌14.19%的空头泥潭（坚决回避），MSFT受宕机舆论扰动（但当日跌幅仅-0.09%，无实质崩盘数据佐证，维持持有），而AMZN获高盛纳入确信买入名单（Conviction List）并被评为最佳消费股首选，基本面与机构认可度极高。",
+        "step_quant": "AMZN当前quant_score高达18.0（并列全场最高梯队），现价264.93美元稳居20日均线（257.25）之上，中期上升趋势强劲；5日涨幅+2.17%，今日微调-0.94%使RSI-14回落至61.0的健康温和区间，未触及70超买红线，提供了良好的顺势介入点。",
+        "step_risk": "今日已执行交易为0笔，当前可用现金充裕（£1190.06），且目前尚未持有AMZN仓位。相比已重仓的AAPL/MSFT和处于均线压制下的GOOGL，建仓AMZN既能捕捉高量化得分+机构利好的共振机会，又能有效分散持仓结构，故决定买入£150。",
+        "cot_en": "",
+        "plain_summary": "今日已执行交易为0笔，当前可用现金充裕（£1190.06），且目前尚未持有AMZN仓位。相比已重仓的AAPL/MSFT和处于均线压制下的GOOGL，建仓AMZN既能捕捉高量化得分+机构利好的共振机会，又能有效分散持仓结构，故决定买入£150。"
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-12",
+        "timestamp": "2026-11-12 18:33 UTC",
+        "action": "BUY",
+        "ticker": "MSFT_US_EQ",
+        "symbol": "MSFT",
+        "name": "Microsoft",
+        "amount_gbp": 139.93,
+        "capital_pct": 9.3,
+        "fill_price": 525.82,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-argon",
+        "step_news": "",
+        "step_quant": "1. 新闻面研判：受NVDA管理层人事动荡黑天鹅影响，市场资金正加速从单一算力硬件向自研AI芯片及应用生态巨头切换。实时新闻显示，微软因与Anthropic深度绑定（Anthropic IPO估值达2718亿美元）以及云生态优势，携手Alphabet成为承接NVDA溢出资金的核心赢家（新闻明确提及『NVIDIA’s Leadership Shake-Up Puts Google’s AI Chips in the Spotlight; Microsoft Gains 2%』）。2. 数学量化核验：MSFT当前股价525.83，RSI(14)处于50.4的极佳中枢击球区，既无超买风险又有充足上行空间；5日变动-1.88%且股价微幅低于5日均线（531.18）与20日均线（529.79），形成了典型的『基本面突发利好催化 + 技术面温和回调蓄势』的高赔率量化共振，模型量化得分高达16.0分（位列全市场前茅）。3. 深度复核与今日交易节奏判断：今日已执行4笔交易（早盘试水GOOGL £20，盘中果断止损清仓突发利空的NVDA，随后建仓避风港AAPL £150）。当前可用现金充足（£1330.96），且组合中尚未配置MSFT，不存在单一标的重复无脑加仓的问题。相比于再次追高今日已大涨2.74%的GOOGL，逢低配置正处均线支撑位且受Anthropic与AI芯片替代逻辑双重利好驱动的MSFT，风险收益比极高，故果断出手买入£140.00。",
+        "step_risk": "",
+        "cot_en": "",
+        "plain_summary": "1. 新闻面研判：受NVDA管理层人事动荡黑天鹅影响，市场资金正加速从单一算力硬件向自研AI芯片及应用生态巨头切换。实时新闻显示，微软因与Anthropic深度绑定（Anthropic IPO估值达2718亿美元）以及云生态优势，携手Alphabet成为承接NVDA溢出资金的核心赢家（新闻明确提及『NVIDIA’s L"
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-12",
+        "timestamp": "2026-11-12 17:22 UTC",
+        "action": "BUY",
+        "ticker": "AAPL_US_EQ",
+        "symbol": "AAPL",
+        "name": "Apple",
+        "amount_gbp": 149.9,
+        "capital_pct": 10.0,
+        "fill_price": 356.43,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-argon",
+        "step_news": "",
+        "step_quant": "1. 新闻面研判：当前市场受NVDA核心管理层辞职的突发黑天鹅冲击，半导体及高波动AI算力板块面临剧烈震荡。然而宏观新闻显示『SPY大举买入Apple领跑』，个股新闻明确指出『Apple Stock Called Safe Haven, Hits Record High（苹果被称为避风港，创历史新高）』，机构资金正在从受损的AI芯片股大规模轮动至现金流极其稳健的AAPL进行避险抱团。2. 数学量化核验：AAPL当前量化得分高达18.0（全场最高梯队），现价356.33稳居5日均线（350.71）与20日均线（345.58）之上，均线呈完美多头排列；5日动量稳步上涨+3.53%，且RSI(14)为55.7，处于30~60的健康主升浪击球区，完全未出现超买透支。3. 深度复核与今日交易节奏判断：检视今日已执行的3笔交易，我们已在16:37果断清仓了突发利空的NVDA保护了本金，目前仅持有£20.54的GOOGL，可用现金高达£1480.96，且今日尚未配置过AAPL。在彻底排雷后，将释放出的资金顺应华尔街机构风向切换至具备『基本面避风港+多头趋势共振』的AAPL，风险收益比极佳，故果断出手买入£150.00。",
+        "step_risk": "",
+        "cot_en": "",
+        "plain_summary": "1. 新闻面研判：当前市场受NVDA核心管理层辞职的突发黑天鹅冲击，半导体及高波动AI算力板块面临剧烈震荡。然而宏观新闻显示『SPY大举买入Apple领跑』，个股新闻明确指出『Apple Stock Called Safe Haven, Hits Record High（苹果被称为避风港，创历史新高）』，机构资金正在从"
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-12",
+        "timestamp": "2026-11-12 14:31 UTC",
+        "action": "BUY",
+        "ticker": "GOOGL_US_EQ",
+        "symbol": "GOOGL",
+        "name": "Alphabet (Google)",
+        "amount_gbp": 20.11,
+        "capital_pct": 1.3,
+        "fill_price": 295.61,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "Quant Rule Engine",
+        "step_news": "",
+        "step_quant": "【多因子量化+资讯研判】Alphabet (Google) 当前价 295.0，RSI(14) 为 35.6，5日变动 +4.4%，20日均线 305.47。技术面赔率优良，分批建仓 £20.00。",
+        "step_risk": "",
+        "cot_en": "",
+        "plain_summary": "【多因子量化+资讯研判】Alphabet (Google) 当前价 295.0，RSI(14) 为 35.6，5日变动 +4.4%，20日均线 305.47。技术面赔率优良，分批建仓 £20.00。"
+      }
+    ]
+  },
+  "radar": [
+    {
+      "ticker": "ISFl_EQ",
+      "symbol": "ISF.L",
+      "name": "iShares Core FTSE 100 (ISF)",
+      "currency": "GBX",
+      "last_date": "2026-12-11",
+      "price": 1054.4,
+      "price_gbp": 10.544,
+      "sma20": 1047.51,
+      "sma200": 1033.39,
+      "gap_pct": 2.03,
+      "rsi14": 67.8,
+      "chg_1d_pct": -0.77,
+      "chg_5d_pct": -1.68,
+      "quant_score": 14.0,
+      "zone": "buy_ok",
+      "zone_label": "BUY ZONE",
+      "is_held": false,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        58.8,
+        39.3,
+        68.8,
+        65.3,
+        46.1,
+        65.9,
+        59.1,
+        71.8,
+        79.2,
+        86.0,
+        83.8,
+        52.9,
+        30.8,
+        16.2,
+        0.0,
+        21.8,
+        18.2,
+        11.7,
+        43.5,
+        55.5,
+        54.9,
+        70.5,
+        90.3,
+        91.6,
+        100.0,
+        99.7,
+        95.8,
+        100.0,
+        84.1,
+        70.8
+      ]
+    },
+    {
+      "ticker": "AAPL_US_EQ",
+      "symbol": "AAPL",
+      "name": "Apple",
+      "currency": "USD",
+      "last_date": "2026-12-11",
+      "price": 338.65,
+      "price_gbp": 262.3623,
+      "sma20": 350.36,
+      "sma200": 308.96,
+      "gap_pct": 9.61,
+      "rsi14": 46.3,
+      "chg_1d_pct": -0.81,
+      "chg_5d_pct": -2.09,
+      "quant_score": 11.6,
+      "zone": "buy_ok",
+      "zone_label": "BUY ZONE",
+      "is_held": true,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        47.8,
+        24.1,
+        0.0,
+        66.1,
+        46.1,
+        39.3,
+        70.5,
+        62.3,
+        89.1,
+        86.3,
+        91.5,
+        78.4,
+        75.1,
+        77.1,
+        65.0,
+        40.0,
+        64.5,
+        83.2,
+        88.9,
+        100.0,
+        83.0,
+        72.4,
+        71.5,
+        56.1,
+        52.4,
+        65.9,
+        83.1,
+        76.5,
+        35.8,
+        25.3
+      ]
+    },
+    {
+      "ticker": "FB_US_EQ",
+      "symbol": "META",
+      "name": "Meta Platforms",
+      "currency": "USD",
+      "last_date": "2026-12-11",
+      "price": 687.34,
+      "price_gbp": 532.503,
+      "sma20": 628.33,
+      "sma200": 627.43,
+      "gap_pct": 9.55,
+      "rsi14": 80.2,
+      "chg_1d_pct": 5.85,
+      "chg_5d_pct": 9.85,
+      "quant_score": -17.0,
+      "zone": "buy_ok",
+      "zone_label": "BUY ZONE",
+      "is_held": true,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        42.8,
+        36.3,
+        47.6,
+        54.7,
+        35.0,
+        39.0,
+        63.7,
+        63.7,
+        53.7,
+        49.6,
+        63.9,
+        51.8,
+        45.9,
+        43.9,
+        28.0,
+        0.0,
+        29.1,
+        22.9,
+        38.8,
+        53.8,
+        57.4,
+        68.9,
+        67.6,
+        52.7,
+        51.3,
+        71.0,
+        78.9,
+        71.4,
+        70.0,
+        100.0
+      ]
+    },
+    {
+      "ticker": "MSFT_US_EQ",
+      "symbol": "MSFT",
+      "name": "Microsoft",
+      "currency": "USD",
+      "last_date": "2026-12-11",
+      "price": 439.91,
+      "price_gbp": 340.8115,
+      "sma20": 482.09,
+      "sma200": 448.63,
+      "gap_pct": -1.94,
+      "rsi14": 32.8,
+      "chg_1d_pct": -0.38,
+      "chg_5d_pct": -2.24,
+      "quant_score": 31.8,
+      "zone": "hold",
+      "zone_label": "HOLD BUFFER",
+      "is_held": true,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        70.8,
+        58.0,
+        70.0,
+        100.0,
+        82.9,
+        78.3,
+        90.8,
+        80.5,
+        70.1,
+        71.7,
+        72.5,
+        67.4,
+        57.2,
+        59.0,
+        50.4,
+        38.5,
+        45.4,
+        48.5,
+        43.2,
+        45.7,
+        40.8,
+        30.7,
+        31.6,
+        23.5,
+        8.7,
+        16.1,
+        31.9,
+        15.5,
+        1.5,
+        0.0
+      ]
+    },
+    {
+      "ticker": "VEURl_EQ",
+      "symbol": "VEUR.L",
+      "name": "Vanguard FTSE Developed Europe (VEUR)",
+      "currency": "GBP",
+      "last_date": "2026-12-11",
+      "price": 41.65,
+      "price_gbp": 41.65,
+      "sma20": 41.81,
+      "sma200": 41.93,
+      "gap_pct": -0.67,
+      "rsi14": 53.7,
+      "chg_1d_pct": -0.49,
+      "chg_5d_pct": -1.91,
+      "quant_score": 16.0,
+      "zone": "hold",
+      "zone_label": "HOLD BUFFER",
+      "is_held": false,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        58.1,
+        45.4,
+        76.9,
+        67.7,
+        53.3,
+        79.4,
+        86.2,
+        95.6,
+        100.0,
+        98.1,
+        93.1,
+        58.3,
+        42.1,
+        35.0,
+        0.0,
+        33.8,
+        20.0,
+        3.1,
+        33.2,
+        46.9,
+        46.2,
+        60.5,
+        77.3,
+        79.8,
+        78.7,
+        79.6,
+        73.3,
+        77.5,
+        53.5,
+        45.0
+      ]
+    },
+    {
+      "ticker": "VUAGl_EQ",
+      "symbol": "VUAG.L",
+      "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+      "currency": "GBP",
+      "last_date": "2026-12-11",
+      "price": 106.86,
+      "price_gbp": 106.86,
+      "sma20": 107.76,
+      "sma200": 106.72,
+      "gap_pct": 0.13,
+      "rsi14": 46.5,
+      "chg_1d_pct": 0.06,
+      "chg_5d_pct": -2.14,
+      "quant_score": 11.3,
+      "zone": "hold",
+      "zone_label": "HOLD BUFFER",
+      "is_held": true,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        81.0,
+        69.6,
+        84.6,
+        48.4,
+        50.1,
+        61.3,
+        67.6,
+        90.9,
+        100.0,
+        83.8,
+        78.7,
+        46.1,
+        51.1,
+        54.2,
+        8.9,
+        54.2,
+        25.8,
+        0.0,
+        39.7,
+        49.9,
+        68.1,
+        82.0,
+        82.8,
+        87.6,
+        69.6,
+        49.9,
+        47.1,
+        52.7,
+        39.2,
+        40.0
+      ]
+    },
+    {
+      "ticker": "AMZN_US_EQ",
+      "symbol": "AMZN",
+      "name": "Amazon",
+      "currency": "USD",
+      "last_date": "2026-12-11",
+      "price": 252.39,
+      "price_gbp": 195.5341,
+      "sma20": 256.6,
+      "sma200": 248.63,
+      "gap_pct": 1.51,
+      "rsi14": 54.5,
+      "chg_1d_pct": 1.0,
+      "chg_5d_pct": -0.84,
+      "quant_score": 10.0,
+      "zone": "hold",
+      "zone_label": "HOLD BUFFER",
+      "is_held": true,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        0.0,
+        17.3,
+        33.9,
+        84.1,
+        65.1,
+        62.1,
+        87.1,
+        100.0,
+        84.6,
+        88.8,
+        86.2,
+        57.0,
+        57.5,
+        89.7,
+        55.8,
+        21.2,
+        49.3,
+        39.1,
+        13.4,
+        45.1,
+        60.3,
+        72.5,
+        72.5,
+        60.4,
+        46.4,
+        48.9,
+        62.5,
+        56.4,
+        31.3,
+        39.4
+      ]
+    },
+    {
+      "ticker": "IGLTl_EQ",
+      "symbol": "IGLT.L",
+      "name": "iShares Core UK Gilts (IGLT)",
+      "currency": "GBP",
+      "last_date": "2026-12-11",
+      "price": 9.615,
+      "price_gbp": 9.615,
+      "sma20": 9.52,
+      "sma200": 9.65,
+      "gap_pct": -0.41,
+      "rsi14": 73.2,
+      "chg_1d_pct": 0.58,
+      "chg_5d_pct": 1.0,
+      "quant_score": -17.0,
+      "zone": "hold",
+      "zone_label": "HOLD BUFFER",
+      "is_held": false,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        86.1,
+        75.9,
+        95.6,
+        98.5,
+        92.7,
+        100.0,
+        84.7,
+        81.8,
+        70.8,
+        62.0,
+        59.1,
+        53.3,
+        69.3,
+        0.0,
+        19.0,
+        24.8,
+        27.7,
+        35.0,
+        35.0,
+        29.2,
+        31.4,
+        17.5,
+        21.9,
+        19.7,
+        35.0,
+        40.9,
+        46.7,
+        46.7,
+        46.7,
+        62.8
+      ]
+    },
+    {
+      "ticker": "SGLNl_EQ",
+      "symbol": "SGLN.L",
+      "name": "iShares Physical Gold (SGLN)",
+      "currency": "GBX",
+      "last_date": "2026-12-11",
+      "price": 5571.0,
+      "price_gbp": 55.71,
+      "sma20": 5476.15,
+      "sma200": 6260.74,
+      "gap_pct": -11.02,
+      "rsi14": 55.1,
+      "chg_1d_pct": -0.48,
+      "chg_5d_pct": -0.51,
+      "quant_score": 18.0,
+      "zone": "sell",
+      "zone_label": "BELOW SMA200",
+      "is_held": false,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        74.0,
+        67.0,
+        85.1,
+        96.4,
+        92.5,
+        100.0,
+        88.3,
+        86.6,
+        65.6,
+        69.4,
+        65.9,
+        66.5,
+        47.1,
+        39.7,
+        14.9,
+        41.9,
+        18.1,
+        0.0,
+        19.3,
+        29.5,
+        33.9,
+        29.8,
+        36.9,
+        57.9,
+        57.3,
+        58.6,
+        60.8,
+        60.6,
+        57.2,
+        53.9
+      ]
+    },
+    {
+      "ticker": "GOOGL_US_EQ",
+      "symbol": "GOOGL",
+      "name": "Alphabet (Google)",
+      "currency": "USD",
+      "last_date": "2026-12-11",
+      "price": 268.85,
+      "price_gbp": 208.2862,
+      "sma20": 282.44,
+      "sma200": 335.03,
+      "gap_pct": -19.75,
+      "rsi14": 52.0,
+      "chg_1d_pct": -1.15,
+      "chg_5d_pct": -5.8,
+      "quant_score": 16.0,
+      "zone": "sell",
+      "zone_label": "BELOW SMA200",
+      "is_held": false,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        41.9,
+        39.5,
+        42.5,
+        68.1,
+        49.8,
+        56.2,
+        65.9,
+        63.7,
+        81.2,
+        96.3,
+        87.9,
+        53.1,
+        43.0,
+        49.4,
+        21.2,
+        0.0,
+        48.5,
+        39.7,
+        22.5,
+        27.9,
+        86.1,
+        100.0,
+        75.9,
+        76.2,
+        57.9,
+        64.7,
+        55.5,
+        49.7,
+        19.3,
+        10.3
+      ]
+    },
+    {
+      "ticker": "TSM_US_EQ",
+      "symbol": "TSM",
+      "name": "TSMC",
+      "currency": "USD",
+      "last_date": "2026-12-11",
+      "price": 330.97,
+      "price_gbp": 256.4124,
+      "sma20": 354.88,
+      "sma200": 402.46,
+      "gap_pct": -17.76,
+      "rsi14": 53.4,
+      "chg_1d_pct": 2.07,
+      "chg_5d_pct": -7.66,
+      "quant_score": 10.0,
+      "zone": "sell",
+      "zone_label": "BELOW SMA200",
+      "is_held": false,
+      "watch_score": 6,
+      "watch_reason": "虽较200日均线回调19.48%且短期均线空头排列，但11月营收同比暴增63.5%叠加今日反弹2.08%，基本面强劲与股价深跌出现明显背离。",
+      "sparkline": [
+        92.4,
+        84.4,
+        91.0,
+        81.4,
+        36.3,
+        59.9,
+        73.9,
+        82.2,
+        100.0,
+        91.7,
+        84.6,
+        57.8,
+        43.3,
+        46.4,
+        35.3,
+        0.0,
+        47.4,
+        32.2,
+        25.0,
+        36.6,
+        49.3,
+        63.0,
+        54.8,
+        60.6,
+        41.9,
+        23.3,
+        20.0,
+        24.0,
+        5.9,
+        13.0
+      ]
+    },
+    {
+      "ticker": "NVDA_US_EQ",
+      "symbol": "NVDA",
+      "name": "NVIDIA",
+      "currency": "USD",
+      "last_date": "2026-12-11",
+      "price": 127.53,
+      "price_gbp": 98.8013,
+      "sma20": 145.71,
+      "sma200": 200.23,
+      "gap_pct": -36.31,
+      "rsi14": 51.0,
+      "chg_1d_pct": 1.56,
+      "chg_5d_pct": -8.13,
+      "quant_score": 10.0,
+      "zone": "sell",
+      "zone_label": "BELOW SMA200",
+      "is_held": false,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        97.5,
+        94.3,
+        100.0,
+        91.9,
+        69.1,
+        75.3,
+        65.5,
+        53.4,
+        59.4,
+        50.1,
+        46.0,
+        37.7,
+        36.9,
+        31.3,
+        25.2,
+        0.0,
+        48.7,
+        36.8,
+        29.3,
+        30.8,
+        33.3,
+        38.4,
+        32.3,
+        30.9,
+        16.4,
+        6.6,
+        5.3,
+        9.0,
+        0.0,
+        2.5
+      ]
+    }
+  ],
+  "journal": {
+    "watch_sessions": [
+      {
+        "timestamp": "2026-11-16 15:07:47 UTC",
+        "date": "2026-11-16",
+        "items": [
+          {
+            "date": "2026-11-16",
+            "ticker": "GOOGL_US_EQ",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "score": 6,
+            "price": 286.975,
+            "currency": "USD",
+            "sma200": 338.48,
+            "gap_pct": -15.22,
+            "reason": "RSI降至32.5接近超卖区间且基本面稳健，但刚跌破200日均线，需等待右侧企稳信号。"
+          },
+          {
+            "date": "2026-11-16",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 6,
+            "price": 375.14,
+            "currency": "USD",
+            "sma200": 403.05,
+            "gap_pct": -6.93,
+            "reason": "AI算力底层核心资产，RSI达34.6具备超跌反弹潜力，但短期受NVDA拖累单日跌幅较大。"
+          },
+          {
+            "date": "2026-11-16",
+            "ticker": "NVDA_US_EQ",
+            "symbol": "NVDA",
+            "name": "NVIDIA",
+            "score": 4,
+            "price": 158.87,
+            "currency": "USD",
+            "sma200": 204.19,
+            "gap_pct": -22.2,
+            "reason": "RSI极度超卖（16.5），但管理层变动传闻导致不确定性极高，不宜盲目抄底。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-17 15:08:09 UTC",
+        "date": "2026-11-17",
+        "items": [
+          {
+            "date": "2026-11-17",
+            "ticker": "NVDA_US_EQ",
+            "symbol": "NVDA",
+            "name": "NVIDIA",
+            "score": 7,
+            "price": 154.21,
+            "currency": "USD",
+            "sma200": 204.02,
+            "gap_pct": -24.41,
+            "reason": "RSI-14已极度超卖至16.1，财报前夕市场过度悲观，存在强烈的均值回归超跌反弹潜力。"
+          },
+          {
+            "date": "2026-11-17",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 6,
+            "price": 364.025,
+            "currency": "USD",
+            "sma200": 403.27,
+            "gap_pct": -9.73,
+            "reason": "RSI-14降至31.9接近超卖边缘，且quant_score达27.2为全场最高，基本面支撑下具备较好的左侧观察价值。"
+          },
+          {
+            "date": "2026-11-17",
+            "ticker": "GOOGL_US_EQ",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "score": 6,
+            "price": 282.51,
+            "currency": "USD",
+            "sma200": 338.21,
+            "gap_pct": -16.47,
+            "reason": "RSI-14为27.9进入超卖区间，短期抛压逐步衰竭，具备技术性修复条件。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-17 17:07:56 UTC",
+        "date": "2026-11-17",
+        "items": [
+          {
+            "date": "2026-11-17",
+            "ticker": "META_US_EQ",
+            "symbol": "META",
+            "name": "META_US_EQ",
+            "score": 6,
+            "price": 618.66,
+            "currency": "USD",
+            "sma200": 630.32,
+            "gap_pct": -1.85,
+            "reason": "现价618.66距离200日均线（630.32）仅一步之遥，瑞银看多其AI动量抵消支出担忧，若能放量收复年线将是良好买点。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-18 15:07:35 UTC",
+        "date": "2026-11-18",
+        "items": [
+          {
+            "date": "2026-11-18",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 7,
+            "price": 363.02,
+            "currency": "USD",
+            "sma200": 403.36,
+            "gap_pct": -10.0,
+            "reason": "5日跌幅达12.18%且RSI降至33.5接近超卖，AI晶圆代工基本面依旧稳固，短期情绪宣泄后具备超跌反弹潜力。"
+          },
+          {
+            "date": "2026-11-18",
+            "ticker": "NVDA_US_EQ",
+            "symbol": "NVDA",
+            "name": "NVIDIA",
+            "score": 6,
+            "price": 155.08,
+            "currency": "USD",
+            "sma200": 203.87,
+            "gap_pct": -23.93,
+            "reason": "RSI-14极度超卖至16.6，但新闻面出现关于高管变动的不确定性传闻且跌幅较深，需等待右侧企稳信号。"
+          },
+          {
+            "date": "2026-11-18",
+            "ticker": "META_US_EQ",
+            "symbol": "META",
+            "name": "META_US_EQ",
+            "score": 6,
+            "price": 619.28,
+            "currency": "USD",
+            "sma200": 629.88,
+            "gap_pct": -1.68,
+            "reason": "现价619.28距离200日均线629.88仅一步之遥，RSI为48.4走势平稳，极有望近期重新站回长期均线上方。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-19 15:07:27 UTC",
+        "date": "2026-11-19",
+        "items": [
+          {
+            "date": "2026-11-19",
+            "ticker": "NVDA_US_EQ",
+            "symbol": "NVDA",
+            "name": "NVIDIA",
+            "score": 7,
+            "price": 155.93,
+            "currency": "USD",
+            "sma200": 203.72,
+            "gap_pct": -23.46,
+            "reason": "RSI14 仅 22.2 处于极度超卖区，叠加财报后大行上调目标价，日内反弹 3.29%，具备较强的超跌反弹潜力。"
+          },
+          {
+            "date": "2026-11-19",
+            "ticker": "META_US_EQ",
+            "symbol": "META",
+            "name": "META_US_EQ",
+            "score": 6,
+            "price": 625.58,
+            "currency": "USD",
+            "sma200": 629.5,
+            "gap_pct": -0.62,
+            "reason": "现价 625.58 距 200 日均线（629.50）仅一步之遥，RSI 53.2 指标健康，随时可能重新站上长期趋势线。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-19 17:07:32 UTC",
+        "date": "2026-11-19",
+        "items": [
+          {
+            "date": "2026-11-19",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 5,
+            "price": 352.225,
+            "currency": "USD",
+            "sma200": 403.49,
+            "gap_pct": -12.71,
+            "reason": "RSI14降至36.0接近超卖且量化得分21.0为全场最高，但受芯片出口管制新闻扰动及短期急跌影响仍需等待企稳。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-20 15:07:36 UTC",
+        "date": "2026-11-20",
+        "items": [
+          {
+            "date": "2026-11-20",
+            "ticker": "NVDA_US_EQ",
+            "symbol": "NVDA",
+            "name": "NVIDIA",
+            "score": 7,
+            "price": 141.67,
+            "currency": "USD",
+            "sma200": 203.58,
+            "gap_pct": -30.41,
+            "reason": "RSI-14 极度超卖至 16.2，且股价（141.67）已跌近知名估值专家 Damodaran 的 140 美元目标买点，具备较强的超跌反弹潜力。"
+          },
+          {
+            "date": "2026-11-20",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 5,
+            "price": 340.46,
+            "currency": "USD",
+            "sma200": 403.62,
+            "gap_pct": -15.65,
+            "reason": "5日跌幅达 14.61%，RSI 降至 35.2 接近超卖区间，但受美国对华芯片限制新规发酵影响，短期基本面情绪仍需消化。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-20 20:33:36 UTC",
+        "date": "2026-11-20",
+        "items": [
+          {
+            "date": "2026-11-20",
+            "ticker": "META_US_EQ",
+            "symbol": "META",
+            "name": "META_US_EQ",
+            "score": 6,
+            "price": 559.625,
+            "currency": "USD",
+            "sma200": 629.14,
+            "gap_pct": -11.05,
+            "reason": "5日跌幅达12.79%，RSI回落至38.4，估值显著回调，但短期下跌动能尚未衰竭，需等待止跌信号。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-23 15:08:10 UTC",
+        "date": "2026-11-23",
+        "items": [
+          {
+            "date": "2026-11-23",
+            "ticker": "VUAGl_EQ",
+            "symbol": "VUAG.L",
+            "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+            "score": 7,
+            "price": 106.82,
+            "currency": "GBP",
+            "sma200": 105.96,
+            "gap_pct": 0.81,
+            "reason": "盘中已反弹+2.32%至106.82重回200日均线105.96上方，RSI 43.7处于低位修复区，具备较好的大盘企稳观察价值。"
+          },
+          {
+            "date": "2026-11-23",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 6,
+            "price": 369.39,
+            "currency": "USD",
+            "sma200": 403.56,
+            "gap_pct": -8.47,
+            "reason": "今日放量大涨15.9%突破5日均线且RSI 43.3仍处健康区间，基本面AI代工需求强劲，但距200日均线仍深(-21.03%)需观察反弹持续性。"
+          },
+          {
+            "date": "2026-11-23",
+            "ticker": "SGLNl_EQ",
+            "symbol": "SGLN.L",
+            "name": "iShares Physical Gold (SGLN)",
+            "score": 6,
+            "price": 5451.001,
+            "currency": "GBp",
+            "sma200": 6395.02,
+            "gap_pct": -14.76,
+            "reason": "市场波动率攀升背景下黄金ETF RSI回落至41.3并止跌反弹3.89%，量化得分19.1，具备超跌修复与避险配置观察价值。"
+          },
+          {
+            "date": "2026-11-23",
+            "ticker": "IGLTl_EQ",
+            "symbol": "IGLT.L",
+            "name": "iShares Core UK Gilts (IGLT)",
+            "score": 6,
+            "price": 9.475,
+            "currency": "GBP",
+            "sma200": 9.69,
+            "gap_pct": -2.26,
+            "reason": "英国国债ETF距离200日均线仅-2.36%，RSI 35.8接近超卖且量化得分21.3，在高波动市况下具备防御型左侧观察价值。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-23 16:08:02 UTC",
+        "date": "2026-11-23",
+        "items": [
+          {
+            "date": "2026-11-23",
+            "ticker": "NVDA_US_EQ",
+            "symbol": "NVDA",
+            "name": "NVIDIA",
+            "score": 6,
+            "price": 168.43,
+            "currency": "USD",
+            "sma200": 203.35,
+            "gap_pct": -17.17,
+            "reason": "股价飙升34.18%印证黄仁勋回归的强催化，量化分19.9且RSI 36.7仍偏低，但单日暴涨波动极大且存在neocloud敞口疑虑，需观察回踩承接。"
+          },
+          {
+            "date": "2026-11-23",
+            "ticker": "META_US_EQ",
+            "symbol": "META",
+            "name": "META_US_EQ",
+            "score": 6,
+            "price": 593.825,
+            "currency": "USD",
+            "sma200": 628.59,
+            "gap_pct": -5.53,
+            "reason": "量化分15.3位居前列且RSI 43.8处于健康回踩区，今日反弹5.88%显露止跌迹象，值得跟踪后续均线修复节奏。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-24 15:08:20 UTC",
+        "date": "2026-11-24",
+        "items": [
+          {
+            "date": "2026-11-24",
+            "ticker": "ISFl_EQ",
+            "symbol": "ISF.L",
+            "name": "iShares Core FTSE 100 (ISF)",
+            "score": 8,
+            "price": 1024.8,
+            "currency": "GBp",
+            "sma200": 1032.14,
+            "gap_pct": -0.71,
+            "reason": "仅低于200日均线0.77%，在美股科技回调时逆势收红(+0.06%)并站上5日均线，RSI 37.5、量化分24.8，兼具防御性与重返均线上方的较高概率。"
+          },
+          {
+            "date": "2026-11-24",
+            "ticker": "VEURl_EQ",
+            "symbol": "VEUR.L",
+            "name": "Vanguard FTSE Developed Europe (VEUR)",
+            "score": 7,
+            "price": 41.275,
+            "currency": "GBP",
+            "sma200": 41.95,
+            "gap_pct": -1.6,
+            "reason": "距200日均线仅-1.35%且守住5日均线，RSI 38.6、量化分23.1，在AI板块退潮阶段具备良好的跨区域分散与左侧修复潜力。"
+          },
+          {
+            "date": "2026-11-24",
+            "ticker": "META_US_EQ",
+            "symbol": "META",
+            "name": "META_US_EQ",
+            "score": 6,
+            "price": 594.62,
+            "currency": "USD",
+            "sma200": 628.27,
+            "gap_pct": -5.36,
+            "reason": "仅低于200日均线4.88%且价格站稳5日均线，RSI 41.9、量化分18.2，叠加英国推出Muse AI零售代理的应用催化，企稳后具备较好反弹弹性。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-24 16:08:17 UTC",
+        "date": "2026-11-24",
+        "items": [
+          {
+            "date": "2026-11-24",
+            "ticker": "IGLTl_EQ",
+            "symbol": "IGLT.L",
+            "name": "iShares Core UK Gilts (IGLT)",
+            "score": 7,
+            "price": 9.495,
+            "currency": "GBP",
+            "sma200": 9.69,
+            "gap_pct": -2.03,
+            "reason": "距200日均线仅-2.13%，RSI 30.7接近超卖区间，quant_score高达29.0，且在股金双杀日逆势微涨0.11%，具备防御性左侧配置价值。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-25 15:08:01 UTC",
+        "date": "2026-11-25",
+        "items": [
+          {
+            "date": "2026-11-25",
+            "ticker": "VUAGl_EQ",
+            "symbol": "VUAG.L",
+            "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+            "score": 6,
+            "price": 103.88,
+            "currency": "GBP",
+            "sma200": 106.05,
+            "gap_pct": -2.05,
+            "reason": "距200日均线仅差-0.29%，RSI回落至41.0健康区间，若美股抛压缓解最易重回均线上方。"
+          },
+          {
+            "date": "2026-11-25",
+            "ticker": "ISFl_EQ",
+            "symbol": "ISF.L",
+            "name": "iShares Core FTSE 100 (ISF)",
+            "score": 6,
+            "price": 1019.4,
+            "currency": "GBp",
+            "sma200": 1032.2,
+            "gap_pct": -1.24,
+            "reason": "在科技股普跌中表现稳健(-0.25%)，离200日均线仅-0.99%且RSI 36.4，具备较好的防守与轮动价值。"
+          },
+          {
+            "date": "2026-11-25",
+            "ticker": "IGLTl_EQ",
+            "symbol": "IGLT.L",
+            "name": "iShares Core UK Gilts (IGLT)",
+            "score": 6,
+            "price": 9.538,
+            "currency": "GBP",
+            "sma200": 9.69,
+            "gap_pct": -1.56,
+            "reason": "风险资产回调时逆势上涨+0.45%并站上5日均线，RSI 34.3且量化得分23.6，避险对冲属性显现。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-25 17:08:07 UTC",
+        "date": "2026-11-25",
+        "items": [
+          {
+            "date": "2026-11-25",
+            "ticker": "META_US_EQ",
+            "symbol": "META",
+            "name": "META_US_EQ",
+            "score": 6,
+            "price": 590.945,
+            "currency": "USD",
+            "sma200": 627.84,
+            "gap_pct": -5.88,
+            "reason": "在纳指暴跌4%的极端抛售日中逆势微涨0.19%并重新站上5日均线，RSI为46.4，展现出突出的相对强势与资金承接意愿，具备左侧企稳观察价值。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-26 15:08:12 UTC",
+        "date": "2026-11-26",
+        "items": [
+          {
+            "date": "2026-11-26",
+            "ticker": "ISFl_EQ",
+            "symbol": "ISF.L",
+            "name": "iShares Core FTSE 100 (ISF)",
+            "score": 7,
+            "price": 1038.0,
+            "currency": "GBp",
+            "sma200": 1032.19,
+            "gap_pct": 0.56,
+            "reason": "盘中上涨 1.96% 至 1038.0 已重新收复 200 日均线 (1032.19)，5 日动量转正 (+1.68%) 且 RSI 49.5 处于健康区间。"
+          },
+          {
+            "date": "2026-11-26",
+            "ticker": "VUAGl_EQ",
+            "symbol": "VUAG.L",
+            "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+            "score": 7,
+            "price": 106.92,
+            "currency": "GBP",
+            "sma200": 106.08,
+            "gap_pct": 0.79,
+            "reason": "盘中强势反弹 3.11% 至 106.92 重新站上 200 日均线 (106.08) 及 5 日均线，RSI 48.4 温和，前一日跌破有假摔修复迹象。"
+          },
+          {
+            "date": "2026-11-26",
+            "ticker": "SGLNl_EQ",
+            "symbol": "SGLN.L",
+            "name": "iShares Physical Gold (SGLN)",
+            "score": 7,
+            "price": 5289.569,
+            "currency": "GBp",
+            "sma200": 6366.58,
+            "gap_pct": -16.92,
+            "reason": "量化得分全场最高 (34.5)，RSI 31.0 深度超卖后当日放量反弹 3.25% 站上 5 日均线，具备右侧超跌反弹观察价值。"
+          },
+          {
+            "date": "2026-11-26",
+            "ticker": "IGLTl_EQ",
+            "symbol": "IGLT.L",
+            "name": "iShares Core UK Gilts (IGLT)",
+            "score": 6,
+            "price": 9.512,
+            "currency": "GBP",
+            "sma200": 9.69,
+            "gap_pct": -1.81,
+            "reason": "量化得分次高 (25.5)，RSI 33.0 处于低位且 5 日动量转正 (+1.19%)，距 200 日均线仅 -1.72%，防御属性下企稳信号初现。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-27 15:07:57 UTC",
+        "date": "2026-11-27",
+        "items": [
+          {
+            "date": "2026-11-27",
+            "ticker": "META_US_EQ",
+            "symbol": "META",
+            "name": "META_US_EQ",
+            "score": 8,
+            "price": 624.64,
+            "currency": "USD",
+            "sma200": 627.53,
+            "gap_pct": -0.46,
+            "reason": "盘中624.64美元已逼近200日均线（627.53），5日大涨4.77%并站上5日与20日均线，RSI 53.2且伴随AI商业与日本数据中心利好，趋势修复动能强劲。"
+          },
+          {
+            "date": "2026-11-27",
+            "ticker": "AMZN_US_EQ",
+            "symbol": "AMZN",
+            "name": "Amazon",
+            "score": 7,
+            "price": 250.33,
+            "currency": "USD",
+            "sma200": 245.78,
+            "gap_pct": 1.85,
+            "reason": "今日反弹2.41%至250.33美元，盘中已重新站上200日均线（245.78）与5日均线，RSI 44.6处于健康区，有望很快重回多头买区。"
+          },
+          {
+            "date": "2026-11-27",
+            "ticker": "SGLNl_EQ",
+            "symbol": "SGLN.L",
+            "name": "iShares Physical Gold (SGLN)",
+            "score": 7,
+            "price": 5390.0,
+            "currency": "GBp",
+            "sma200": 6357.85,
+            "gap_pct": -15.22,
+            "reason": "黄金ETF量化得分26.1居前列，RSI 32.6深度超卖后近5日反弹2.73%且站上5日均线，具备超跌反弹与避险配置价值。"
+          },
+          {
+            "date": "2026-11-27",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 6,
+            "price": 345.99,
+            "currency": "USD",
+            "sma200": 403.51,
+            "gap_pct": -14.25,
+            "reason": "美国新关税豁免台湾芯片构成直接基本面利好，RSI 42.9企稳回升，但距200日均线仍偏离15.16%，需观察均线修复持续性。"
+          },
+          {
+            "date": "2026-11-27",
+            "ticker": "VEURl_EQ",
+            "symbol": "VEUR.L",
+            "name": "Vanguard FTSE Developed Europe (VEUR)",
+            "score": 6,
+            "price": 41.625,
+            "currency": "GBP",
+            "sma200": 41.93,
+            "gap_pct": -0.74,
+            "reason": "距200日均线仅差1.35%，近5日反弹2.6%且RSI 42.2健康，接近重返长期趋势线上方。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-30 15:08:52 UTC",
+        "date": "2026-11-30",
+        "items": [
+          {
+            "date": "2026-11-30",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 8,
+            "price": 368.625,
+            "currency": "USD",
+            "sma200": 403.41,
+            "gap_pct": -8.62,
+            "reason": "A14工艺套件推进至0.9版提供基本面催化，1日大涨4.33%、5日反弹15.66%且逼近20日均线，AI代工护城河与右侧动能俱佳。"
+          },
+          {
+            "date": "2026-11-30",
+            "ticker": "VEURl_EQ",
+            "symbol": "VEUR.L",
+            "name": "Vanguard FTSE Developed Europe (VEUR)",
+            "score": 7,
+            "price": 41.81,
+            "currency": "GBP",
+            "sma200": 41.94,
+            "gap_pct": -0.3,
+            "reason": "仅低于200日均线0.57%，RSI 42.4健康且站上5日均线，逼近20日与200日均线双重突破，风险收益比较优。"
+          },
+          {
+            "date": "2026-11-30",
+            "ticker": "GOOGL_US_EQ",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "score": 6,
+            "price": 282.685,
+            "currency": "USD",
+            "sma200": 336.14,
+            "gap_pct": -15.9,
+            "reason": "今日反弹2.81%、5日涨6.56%并贴近20日均线(282.75)，RSI 46.8温和修复，具备超跌后的右侧修复潜力。"
+          },
+          {
+            "date": "2026-11-30",
+            "ticker": "IGLTl_EQ",
+            "symbol": "IGLT.L",
+            "name": "iShares Core UK Gilts (IGLT)",
+            "score": 6,
+            "price": 9.507,
+            "currency": "GBP",
+            "sma200": 9.68,
+            "gap_pct": -1.81,
+            "reason": "距200日均线仅-1.88%，RSI 33.3处于超卖区且量化得分25.1居全场最高，具备防御性配置价值。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-01 09:04:43 UTC",
+        "date": "2026-12-01",
+        "items": [
+          {
+            "date": "2026-12-01",
+            "ticker": "VEURl_EQ",
+            "symbol": "VEUR.L",
+            "name": "Vanguard FTSE Developed Europe (VEUR)",
+            "score": 7,
+            "price": 41.88,
+            "currency": "GBP",
+            "sma200": 41.94,
+            "gap_pct": -0.13,
+            "reason": "仅低于200日均线0.57%，已站上5日均线并逼近20日均线，RSI 43.1处于健康区间，叠加欧股相对抗跌背景，具备突破转强潜力。"
+          },
+          {
+            "date": "2026-12-01",
+            "ticker": "IGLTl_EQ",
+            "symbol": "IGLT.L",
+            "name": "iShares Core UK Gilts (IGLT)",
+            "score": 6,
+            "price": 9.5,
+            "currency": "GBP",
+            "sma200": 9.68,
+            "gap_pct": -1.88,
+            "reason": "量化得分26.4居全场最高，RSI 32.4接近超卖区间且距200日均线仅-1.88%，在9.50附近止跌企稳，具备较好的防御性均值回归买点特征。"
+          },
+          {
+            "date": "2026-12-01",
+            "ticker": "SGLNl_EQ",
+            "symbol": "SGLN.L",
+            "name": "iShares Physical Gold (SGLN)",
+            "score": 6,
+            "price": 5414.544,
+            "currency": "GBp",
+            "sma200": 6348.96,
+            "gap_pct": -14.72,
+            "reason": "量化得分21.4较高，RSI 35.7处于偏低位且当日反弹0.87%重新站上5日均线，虽偏离200日均线-15.45%仍处下行通道，但短线超跌修复价值显现。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-01 15:08:09 UTC",
+        "date": "2026-12-01",
+        "items": [
+          {
+            "date": "2026-12-01",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 7,
+            "price": 370.72,
+            "currency": "USD",
+            "sma200": 403.39,
+            "gap_pct": -8.1,
+            "reason": "站上5日均线并逼近20日均线，RSI 43.9，受益于半导体情绪回暖与先进制程基本面支撑，具备超跌修复价值。"
+          },
+          {
+            "date": "2026-12-01",
+            "ticker": "GOOGL_US_EQ",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "score": 6,
+            "price": 298.985,
+            "currency": "USD",
+            "sma200": 336.07,
+            "gap_pct": -11.03,
+            "reason": "近5日反弹5.99%且站上5日和20日均线，RSI 55.8、量化得分18.0，短期动量强但需警惕盈利预期下修的潜在压制。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-01 16:08:15 UTC",
+        "date": "2026-12-01",
+        "items": [
+          {
+            "date": "2026-12-01",
+            "ticker": "NVDA_US_EQ",
+            "symbol": "NVDA",
+            "name": "NVIDIA",
+            "score": 6,
+            "price": 159.14,
+            "currency": "USD",
+            "sma200": 202.5,
+            "gap_pct": -21.41,
+            "reason": "单日大涨4.32%并站上5日均线印证AI芯片买盘回归，但仍低于20日与200日均线，偏左侧反弹观察。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-02 17:08:12 UTC",
+        "date": "2026-12-02",
+        "items": [
+          {
+            "date": "2026-12-02",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 7,
+            "price": 370.99,
+            "currency": "USD",
+            "sma200": 403.45,
+            "gap_pct": -8.05,
+            "reason": "量化得分全场最高（23.2），5日动量+6.24%且现价已站上20日均线，RSI 39.9处于低位健康区间，结合芯片行业强势，距200日线仅-6.23%，具备较强左侧修复潜力。"
+          },
+          {
+            "date": "2026-12-02",
+            "ticker": "GOOGL_US_EQ",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "score": 6,
+            "price": 292.682,
+            "currency": "USD",
+            "sma200": 336.04,
+            "gap_pct": -12.9,
+            "reason": "量化得分18.0且5日均线已上穿20日均线形成短期金叉，RSI 49.6健康，虽仍在200日均线下方10.73%且今日回踩-2.43%，但中期反弹性价比值得跟踪。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-03 15:08:29 UTC",
+        "date": "2026-12-03",
+        "items": [
+          {
+            "date": "2026-12-03",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 8,
+            "price": 374.21,
+            "currency": "USD",
+            "sma200": 403.48,
+            "gap_pct": -7.26,
+            "reason": "5日强势反弹 +9.31% 且今日逆势上涨 +0.97%，价格已站上5日与20日均线，量化分高达 19.4 且 RSI 42.4 仍有上行空间。"
+          },
+          {
+            "date": "2026-12-03",
+            "ticker": "GOOGL_US_EQ",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "score": 7,
+            "price": 289.79,
+            "currency": "USD",
+            "sma200": 335.99,
+            "gap_pct": -13.75,
+            "reason": "Meta 芯片合作利好叠加解决欧洲反垄断纠纷，5日反弹 +6.11% 且5日线金叉20日线，RSI 45.6 处于健康修复区。"
+          },
+          {
+            "date": "2026-12-03",
+            "ticker": "SGLNl_EQ",
+            "symbol": "SGLN.L",
+            "name": "iShares Physical Gold (SGLN)",
+            "score": 6,
+            "price": 5627.0,
+            "currency": "GBp",
+            "sma200": 6323.65,
+            "gap_pct": -11.02,
+            "reason": "避险情绪升温下黄金单日大涨 +3.63%、5日 +6.51% 并收复20日均线，RSI 47.7 健康，具备宏观对冲观察价值。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-04 15:08:12 UTC",
+        "date": "2026-12-04",
+        "items": [
+          {
+            "date": "2026-12-04",
+            "ticker": "SGLNl_EQ",
+            "symbol": "SGLN.L",
+            "name": "iShares Physical Gold (SGLN)",
+            "score": 7,
+            "price": 5570.999,
+            "currency": "GBp",
+            "sma200": 6315.58,
+            "gap_pct": -11.79,
+            "reason": "在科技股与比特币回调之际，黄金5日反弹+3.78%并重新站上5日与20日均线，RSI 46.9修复健康，具备避险与左侧企稳特征。"
+          },
+          {
+            "date": "2026-12-04",
+            "ticker": "GOOGL_US_EQ",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "score": 6,
+            "price": 286.23,
+            "currency": "USD",
+            "sma200": 335.93,
+            "gap_pct": -14.79,
+            "reason": "在AI芯片与科技板块承压背景下，5日动量仍录得+4.1%且价格守在20日均线上方，相对抗跌，显示一定底部承接力。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-04 16:08:16 UTC",
+        "date": "2026-12-04",
+        "items": [
+          {
+            "date": "2026-12-04",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 6,
+            "price": 357.25,
+            "currency": "USD",
+            "sma200": 403.55,
+            "gap_pct": -11.47,
+            "reason": "基本面频传利好（美国投资里程碑与COUPE光学引擎流片完成），今日随板块大跌5%回踩至RSI 40.6，具备错杀后的左侧低吸观察价值。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-07 15:09:23 UTC",
+        "date": "2026-12-07",
+        "items": [
+          {
+            "date": "2026-12-07",
+            "ticker": "FB_US_EQ",
+            "symbol": "META",
+            "name": "Meta Platforms",
+            "score": 8,
+            "price": 648.02,
+            "currency": "USD",
+            "sma200": 627.15,
+            "gap_pct": 3.33,
+            "reason": "昨收仅略低于200日均线0.23%，今日放量反弹+3.57%至648.02已重新站上200日、20日及5日均线，RSI为55.1且quant_score达18.0，是均线下方修复最健康的标的。"
+          },
+          {
+            "date": "2026-12-07",
+            "ticker": "GOOGL_US_EQ",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "score": 7,
+            "price": 289.655,
+            "currency": "USD",
+            "sma200": 335.84,
+            "gap_pct": -13.75,
+            "reason": "quant_score高达24.0居全场第一，现价289.66已站稳20日均线（285.52）上方，在科技股承压日仍逆势上涨1.49%，RSI 53.1具备企稳反转潜力。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-08 15:08:05 UTC",
+        "date": "2026-12-08",
+        "items": [
+          {
+            "date": "2026-12-08",
+            "ticker": "SGLNl_EQ",
+            "symbol": "SGLN.L",
+            "name": "iShares Physical Gold (SGLN)",
+            "score": 7,
+            "price": 5643.0,
+            "currency": "GBp",
+            "sma200": 6297.72,
+            "gap_pct": -10.4,
+            "reason": "黄金ETF近5日强势反弹5.06%，现价站上5日与20日均线且形成短期多头排列，RSI处于54.5的健康区间，右侧修复动能较强。"
+          },
+          {
+            "date": "2026-12-08",
+            "ticker": "IGLTl_EQ",
+            "symbol": "IGLT.L",
+            "name": "iShares Core UK Gilts (IGLT)",
+            "score": 6,
+            "price": 9.547,
+            "currency": "GBP",
+            "sma200": 9.67,
+            "gap_pct": -1.22,
+            "reason": "英国国债ETF距200日均线仅差-1.29%，现价突破5日及20日均线压制，量化得分20.8且RSI为41.5，具备较好的低位防御配置价值。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-08 16:08:13 UTC",
+        "date": "2026-12-08",
+        "items": [
+          {
+            "date": "2026-12-08",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 6,
+            "price": 340.341,
+            "currency": "USD",
+            "sma200": 403.39,
+            "gap_pct": -15.63,
+            "reason": "获苹果亚利桑那大单及先进制程需求等正面新闻支撑，5日急跌10%后今日跌幅收窄至-0.13%，具备超跌关注价值但尚未站回短期均线。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-08 17:07:43 UTC",
+        "date": "2026-12-08",
+        "items": [
+          {
+            "date": "2026-12-08",
+            "ticker": "GOOGL_US_EQ",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "score": 6,
+            "price": 286.355,
+            "currency": "USD",
+            "sma200": 335.7,
+            "gap_pct": -14.7,
+            "reason": "量化得分24.0位居前列，价格在20日均线(285.34)附近获得初步支撑且RSI 53.4处于中性区间，具备企稳修复潜力。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-09 15:07:49 UTC",
+        "date": "2026-12-09",
+        "items": [
+          {
+            "date": "2026-12-09",
+            "ticker": "SGLNl_EQ",
+            "symbol": "SGLN.L",
+            "name": "iShares Physical Gold (SGLN)",
+            "score": 7,
+            "price": 5637.0,
+            "currency": "GBp",
+            "sma200": 6289.0,
+            "gap_pct": -10.37,
+            "reason": "虽低于200日均线10.51%，但价格已站上5日与20日均线，5日动量+3.81%且RSI 56.7健康、量化分18.0，在美联储决议前具备较好的避险反弹动能。"
+          },
+          {
+            "date": "2026-12-09",
+            "ticker": "GOOGL_US_EQ",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "score": 6,
+            "price": 284.813,
+            "currency": "USD",
+            "sma200": 335.57,
+            "gap_pct": -15.13,
+            "reason": "较200日均线折价15.2%但未见公司特有基本面恶化，当前股价在20日均线附近企稳、RSI 51.3中性且量化分16.0，具备左侧筑底观察价值。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-10 08:33:40 UTC",
+        "date": "2026-12-10",
+        "items": [
+          {
+            "date": "2026-12-10",
+            "ticker": "SGLNl_EQ",
+            "symbol": "SGLN.L",
+            "name": "iShares Physical Gold (SGLN)",
+            "score": 7,
+            "price": 5603.0,
+            "currency": "GBp",
+            "sma200": 6289.0,
+            "gap_pct": -10.91,
+            "reason": "虽低于200日线10.51%，但近5日反弹3.19%且5日均线上穿20日均线，RSI 55.4处于健康区间，量化得分18.0显示右侧企稳动能初现。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-10 15:07:49 UTC",
+        "date": "2026-12-10",
+        "items": [
+          {
+            "date": "2026-12-10",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 6,
+            "price": 335.095,
+            "currency": "USD",
+            "sma200": 403.01,
+            "gap_pct": -16.85,
+            "reason": "受AI芯片情绪连累5日回撤超10%且低于200日均线15.28%，但新闻显示营收大增近64%、RSI回落至45.7，基本面与股价存在错杀背离，待跌势企稳后具备左侧观察价值。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-11 15:07:41 UTC",
+        "date": "2026-12-11",
+        "items": [
+          {
+            "date": "2026-12-11",
+            "ticker": "MSFT_US_EQ",
+            "symbol": "MSFT",
+            "name": "Microsoft",
+            "score": 7,
+            "price": 438.355,
+            "currency": "USD",
+            "sma200": 448.44,
+            "gap_pct": -2.25,
+            "reason": "仅微幅低于200日均线1.52%且RSI回落至32.4接近超卖区间，量化得分32.4居全场最高，具备较好的左侧超跌反弹性价比。"
+          },
+          {
+            "date": "2026-12-11",
+            "ticker": "VEURl_EQ",
+            "symbol": "VEUR.L",
+            "name": "Vanguard FTSE Developed Europe (VEUR)",
+            "score": 6,
+            "price": 41.415,
+            "currency": "GBP",
+            "sma200": 41.93,
+            "gap_pct": -1.24,
+            "reason": "价格紧贴200日均线（仅低0.19%），短期5日均线高于20日均线且RSI 50.4处于健康中性区，具备一定企稳与分散配置价值。"
+          },
+          {
+            "date": "2026-12-11",
+            "ticker": "SGLNl_EQ",
+            "symbol": "SGLN.L",
+            "name": "iShares Physical Gold (SGLN)",
+            "score": 6,
+            "price": 5553.601,
+            "currency": "GBp",
+            "sma200": 6270.6,
+            "gap_pct": -11.43,
+            "reason": "虽位于200日均线下方10.73%，但5日均线已上穿20日均线且RSI 54.1温和企稳，在宏观利率与科技股波动加剧时具备避险反弹潜力。"
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-11 18:07:54 UTC",
+        "date": "2026-12-11",
+        "items": [
+          {
+            "date": "2026-12-11",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 6,
+            "price": 331.005,
+            "currency": "USD",
+            "sma200": 402.69,
+            "gap_pct": -17.8,
+            "reason": "虽较200日均线回调19.48%且短期均线空头排列，但11月营收同比暴增63.5%叠加今日反弹2.08%，基本面强劲与股价深跌出现明显背离。"
+          }
+        ]
+      }
+    ],
+    "latest_watch": {
+      "timestamp": "2026-12-11 18:07:54 UTC",
+      "date": "2026-12-11",
+      "items": [
+        {
+          "date": "2026-12-11",
+          "ticker": "TSM_US_EQ",
+          "symbol": "TSM",
+          "name": "TSMC",
+          "score": 6,
+          "price": 331.005,
+          "currency": "USD",
+          "sma200": 402.69,
+          "gap_pct": -17.8,
+          "reason": "虽较200日均线回调19.48%且短期均线空头排列，但11月营收同比暴增63.5%叠加今日反弹2.08%，基本面强劲与股价深跌出现明显背离。"
+        }
+      ]
+    },
+    "total_watch_signals": 71,
+    "latest_holds": [
+      {
+        "kind": "HOLD",
+        "action": "HOLD",
+        "timestamp": "2026-12-11 18:07:54 UTC",
+        "ticker": "PORTFOLIO",
+        "symbol": "HOLD",
+        "name": "组合全局巡检 · 按兵不动",
+        "weight_Delta_pct": 0.0,
+        "amount_gbp": 0.0,
+        "model": "gemini-4-neon",
+        "step_news": "",
+        "step_quant": "今日已交易0笔，目前仓位已接近满仓（现金£0.97），既无足够现金执行合规买入，也无触发风控卖出的持仓标的，因此坚定选择 HOLD，耐心持有现有仓位并等待趋势与资金面变化。",
+        "step_risk": "",
+        "cot_en": "Portfolio Assessment and Execution Strategy Reviewing my current financial position and the strict constraints of the portfolio, I note that my available cash sits at a meager £0.97 against a total capital of £1,500....",
+        "plain_summary": "今日已交易0笔，目前仓位已接近满仓（现金£0.97），既无足够现金执行合规买入，也无触发风控卖出的持仓标的，因此坚定选择 HOLD，耐心持有现有仓位并等待趋势与资金面变化。"
+      },
+      {
+        "kind": "HOLD",
+        "action": "HOLD",
+        "timestamp": "2026-12-11 19:07:51 UTC",
+        "ticker": "PORTFOLIO",
+        "symbol": "HOLD",
+        "name": "组合全局巡检 · 按兵不动",
+        "weight_Delta_pct": 0.0,
+        "amount_gbp": 0.0,
+        "model": "gemini-4-neon",
+        "step_news": "宏观面上，市场对AI融资风险及加息预期升温引发标普500和纳斯达克期货承压，风险偏好偏谨慎。个股方面，MSFT传出低成本AI编码模型及机构重仓利好；AAPL虽有市值达5万亿美元消息，但同时伴随高管减持及AI竞争担忧；AMZN面临纽约配送立法潜在风险但AWS与广告业务提供长期支撑；GOOGL与TSM基本面（Waymo安全数据、台积电11月营收同比大增63.5%）偏正面但仍受板块情绪拖累。整体新闻面多空交织，且无经数据印证的持仓突发黑天鹅利空。",
+        "step_quant": "当前可买入标的（buy_allowed为true）仅AAPL、FB、ISF三只：FB的RSI高达79.7严禁追高，ISF处于休市状态（market_open为false），且所有可买标的的max_buy_gbp均为£0.97，远低于£15的最小买入金额门槛。卖出端核验：现有5只持仓（AAPL、MSFT、AMZN、VUAG、FB）当日涨跌幅分别为-0.15%、-0.16%、+1.06%、+0.06%、+5.05%，均未触及change_1d_pct ≤ -3%的卖出硬约束；MSFT虽处于200日均线下方1.52%，但仍位于±2%缓冲带内（trend_zone为hold），应遵循规则继续持有。",
+        "step_risk": "当前可用现金仅£0.97，已接近满仓运作且不具备开仓或加仓的资金条件；同时现有持仓未出现趋势破位或有数据佐证的重大利空，盈利仓位FB按规则继续持有不盲目止盈。综合资金约束、量化指标与风控纪律，今日第1轮决策果断选择按兵不动（HOLD）。",
+        "cot_en": "Portfolio Assessment \u0026 Execution Rationale After carefully evaluating my current sandbox status, portfolio holdings, and strict operational constraints, I have determined that my action for today must be to HOLD ...",
+        "plain_summary": "当前可用现金仅£0.97，已接近满仓运作且不具备开仓或加仓的资金条件；同时现有持仓未出现趋势破位或有数据佐证的重大利空，盈利仓位FB按规则继续持有不盲目止盈。综合资金约束、量化指标与风控纪律，今日第1轮决策果断选择按兵不动（HOLD）。"
+      },
+      {
+        "kind": "HOLD",
+        "action": "HOLD",
+        "timestamp": "2026-12-11 20:07:46 UTC",
+        "ticker": "PORTFOLIO",
+        "symbol": "HOLD",
+        "name": "组合全局巡检 · 按兵不动",
+        "weight_Delta_pct": 0.0,
+        "amount_gbp": 0.0,
+        "model": "gemini-4-neon",
+        "step_news": "宏观新闻提示市场担忧AI融资风险及加息预期升温，导致美股指数承压；个股方面，Meta获摩根大通看好大涨近5%，微软推出低成本AI模型对标OpenAI，苹果市值触及5万亿美元但存在高管减持报道，亚马逊面临纽约配送法规潜在扰动，台积电11月营收同比大增63.5%但芯片板块整体仍在修复中。单条新闻均不足以构成独立恐慌抛售理由。",
+        "step_quant": "当前可买入标的(buy_allowed为true)仅有AAPL、FB和ISF，但账户可用现金仅£0.97（max_buy_gbp均为£0.97），远低于£15的最小买入金额门槛；此外FB的RSI-14高达79.6严重超买且ISF处于休市状态。持仓方面，AAPL、MSFT、AMZN、VUAG、FB均未触及trend_zone为sell的系统出场线，且所有持仓当日涨跌幅均大于-3%（最低仅AAPL的-0.46%），不触发重大利空人工止损条件，盈利仓位FB虽RSI偏高但按纪律坚决持有不提前止盈。",
+        "step_risk": "今日已执行0笔交易，资金几乎满仓运行（现金仅剩£0.97），既无法满足买入资金要求，持仓亦无数据佐证的重大利空急跌，故严格遵守纪律选择按兵不动(HOLD)，继续跟踪MSFT在200日均线下方缓冲带的企稳情况。",
+        "cot_en": "Portfolio and Market Analysis Summary I have carefully reviewed my current portfolio state, available cash, and overall market data to determine the appropriate trading action for today. Looking at my liquidity, I cu...",
+        "plain_summary": "今日已执行0笔交易，资金几乎满仓运行（现金仅剩£0.97），既无法满足买入资金要求，持仓亦无数据佐证的重大利空急跌，故严格遵守纪律选择按兵不动(HOLD)，继续跟踪MSFT在200日均线下方缓冲带的企稳情况。"
+      },
+      {
+        "kind": "HOLD",
+        "action": "HOLD",
+        "timestamp": "2026-12-11 20:33:56 UTC",
+        "ticker": "PORTFOLIO",
+        "symbol": "HOLD",
+        "name": "组合全局巡检 · 按兵不动",
+        "weight_Delta_pct": 0.0,
+        "amount_gbp": 0.0,
+        "model": "gemini-4-neon",
+        "step_news": "",
+        "step_quant": "1.新闻面研判：宏观面反映市场对AI融资风险及加息预期升温存在担忧，整体情绪偏谨慎；个股方面，Meta获摩根大通看好并伴随股价单日大涨5.14%印证，Apple传出高管减持与AI进度担忧但跌势温和，Amazon虽有纽约配送法案及流媒体竞标失利消息但股价逆势收涨1.13%，Microsoft回撤后出现逢低关注声音，对RSS中未经核实的单条标题保持审慎。2.数学量化核验：白名单中仅AAPL_US_EQ、FB_US_EQ与ISFl_EQ满足buy_allowed为true；其中ISFl_EQ处于休市状态无法成交，FB_US_EQ的RSI-14高达79.8（严禁追高）且quant_score为-17.0，AAPL_US_EQ的RSI-14为47.7但quant_score仅9.4且位于5/20日均线下方；同时账户可用现金仅£0.97，所有标的max_buy_gbp均不足£15的最低买入金额要求，客观上无法执行买入。3.深度复核与今日交易节奏判断：今日已操作0笔。复核现有5个持仓，均无数据佐证的重大崩跌利空，且当日涨跌幅均未满足≤-3%的卖出硬约束（AAPL -0.35%、MSFT -0.16%、AMZN +1.13%、VUAG +0.06%休市、META +5.14%）；MSFT处于200日均线下方-1.52%的hold缓冲带内应继续持有，META盈利仓位严禁因涨幅或RSI过热卖出。综上，本轮严格按兵不动，选择HOLD。",
+        "step_risk": "",
+        "cot_en": "Portfolio Evaluation and Trading Decision Summary After carefully evaluating the current market conditions, account constraints, and strict trading rules, I have determined that executing any transactions today is ne...",
+        "plain_summary": "1.新闻面研判：宏观面反映市场对AI融资风险及加息预期升温存在担忧，整体情绪偏谨慎；个股方面，Meta获摩根大通看好并伴随股价单日大涨5.14%印证，Apple传出高管减持与AI进度担忧但跌势温和，Amazon虽有纽约配送法案及流媒体竞标失利消息但股价逆势收涨1.13%，Microsoft回撤后出现逢低关注声音，对RS"
+      }
+    ],
+    "day_log": {
+      "date": "2026-12-11",
+      "is_today": false,
+      "entries": [
+        {
+          "date": "2026-12-11",
+          "time": "09:50",
+          "action": "HOLD",
+          "status": "HOLD",
+          "symbol": "",
+          "name": "",
+          "amount_gbp": null,
+          "realized_pnl_gbp": null,
+          "model": "gemini-4-neon",
+          "summary": "今日已操作 0 笔，沙盒几乎满仓，可用现金仅 £0.97（所有 buy_allowed 标的 max_buy_gbp 均为 0.97，远低于 £15 最小下单门槛），客观上无法执行买入；同时可交易的持仓 VUAGl_EQ 无重大利空且跌幅未达 -3% 硬门槛，其余持仓均休市。综合仓位、流动性及市场风向，维持按兵不动（H"
+        },
+        {
+          "date": "2026-12-11",
+          "time": "15:07",
+          "action": "HOLD",
+          "status": "HOLD",
+          "symbol": "",
+          "name": "",
+          "amount_gbp": null,
+          "realized_pnl_gbp": null,
+          "model": "gemini-4-neon",
+          "summary": "今日已操作 0 笔，仓位接近满仓且现金不足，所有持仓均未触发重大利空卖出条件。在风险可控且无合法买入额度的情况下，保持现有持仓按兵不动（HOLD）是最优决策。"
+        },
+        {
+          "date": "2026-12-11",
+          "time": "16:07",
+          "action": "HOLD",
+          "status": "HOLD",
+          "symbol": "",
+          "name": "",
+          "amount_gbp": null,
+          "realized_pnl_gbp": null,
+          "model": "gemini-4-neon",
+          "summary": "今日已执行0笔交易，仓位几乎满仓运行；既无足够现金执行合规买入，亦无持仓触发有数据佐证的重大利空卖出条件，同时严守『盈利仓位继续持有、不因RSI偏高或短期波动代劳趋势卖出』纪律，故坚定选择HOLD观望。"
+        },
+        {
+          "date": "2026-12-11",
+          "time": "17:08",
+          "action": "HOLD",
+          "status": "HOLD",
+          "symbol": "",
+          "name": "",
+          "amount_gbp": null,
+          "realized_pnl_gbp": null,
+          "model": "gemini-4-neon",
+          "summary": "当前账户可用现金仅£0.97，远低于£15的最小买入金额门槛（各可买标的max_buy_gbp均为£0.97），客观上无法执行买入；同时持仓均未触发重大利空强平条件，常规趋势破位离场交由代码自动执行。今日已操作0笔，综合资金状况、盘面趋势与风控纪律，当前最优策略为按兵不动（HOLD）。"
+        },
+        {
+          "date": "2026-12-11",
+          "time": "18:07",
+          "action": "HOLD",
+          "status": "HOLD",
+          "symbol": "",
+          "name": "",
+          "amount_gbp": null,
+          "realized_pnl_gbp": null,
+          "model": "gemini-4-neon",
+          "summary": "今日已交易0笔，目前仓位已接近满仓（现金£0.97），既无足够现金执行合规买入，也无触发风控卖出的持仓标的，因此坚定选择 HOLD，耐心持有现有仓位并等待趋势与资金面变化。"
+        },
+        {
+          "date": "2026-12-11",
+          "time": "19:07",
+          "action": "HOLD",
+          "status": "HOLD",
+          "symbol": "",
+          "name": "",
+          "amount_gbp": null,
+          "realized_pnl_gbp": null,
+          "model": "gemini-4-neon",
+          "summary": "当前可用现金仅£0.97，已接近满仓运作且不具备开仓或加仓的资金条件；同时现有持仓未出现趋势破位或有数据佐证的重大利空，盈利仓位FB按规则继续持有不盲目止盈。综合资金约束、量化指标与风控纪律，今日第1轮决策果断选择按兵不动（HOLD）。"
+        },
+        {
+          "date": "2026-12-11",
+          "time": "20:07",
+          "action": "HOLD",
+          "status": "HOLD",
+          "symbol": "",
+          "name": "",
+          "amount_gbp": null,
+          "realized_pnl_gbp": null,
+          "model": "gemini-4-neon",
+          "summary": "今日已执行0笔交易，资金几乎满仓运行（现金仅剩£0.97），既无法满足买入资金要求，持仓亦无数据佐证的重大利空急跌，故严格遵守纪律选择按兵不动(HOLD)，继续跟踪MSFT在200日均线下方缓冲带的企稳情况。"
+        },
+        {
+          "date": "2026-12-11",
+          "time": "20:33",
+          "action": "HOLD",
+          "status": "HOLD",
+          "symbol": "",
+          "name": "",
+          "amount_gbp": null,
+          "realized_pnl_gbp": null,
+          "model": "gemini-4-neon",
+          "summary": "1.新闻面研判：宏观面反映市场对AI融资风险及加息预期升温存在担忧，整体情绪偏谨慎；个股方面，Meta获摩根大通看好并伴随股价单日大涨5.14%印证，Apple传出高管减持与AI进度担忧但跌势温和，Amazon虽有纽约配送法案及流媒体竞标失利消息但股价逆势收涨1.13%，Microsoft回撤后出现逢低关注声音，对RS"
+        }
+      ],
+      "trade_count": 0,
+      "hold_count": 8
+    }
+  },
+  "backtest": {
+    "period": "2020-06-01 → 2026-11-20",
+    "strategy_cagr_pct": 11.0,
+    "strategy_total_pct": 99.6,
+    "strategy_mdd_pct": -29.8,
+    "strategy_calmar": 0.37,
+    "bench_cagr_pct": 14.3,
+    "bench_mdd_pct": -20.9
+  },
+  "guardrails": [
+    {
+      "id": "G01",
+      "code": "ISOLATED_POOL_LOCK",
+      "title": "主账户逻辑隔离",
+      "metric": "£1,500 独立账本",
+      "desc": "账本由交易流水幂等重放派生；sell() 只允许卖出沙盒已核实成交的持仓，下单前核对券商真实股数，账本与券商成交记录逐笔对账。",
+      "status": "ARMED"
+    },
+    {
+      "id": "G02",
+      "code": "POSITION_SIZING_CAP",
+      "title": "单笔与单票集中度硬顶",
+      "metric": "≤ £180 / 单票 ≤ 40%",
+      "desc": "代码硬编码单笔上限 £180、单标的成本上限 £600 (40%)；LLM 越界输出一律强制裁剪或降级 HOLD。",
+      "status": "ARMED"
+    },
+    {
+      "id": "G03",
+      "code": "SMA200_HYSTERESIS",
+      "title": "200 日均线 ±2% 迟滞缓冲带",
+      "metric": "BUY \u003e+2% | SELL \u003c-2%",
+      "desc": "仅取已收盘日线定趋势：高于年线 +2% 方准买入，±2% 缓冲带内锁仓观望，跌破 -2% 自动趋势清仓。",
+      "status": "ARMED"
+    },
+    {
+      "id": "G04",
+      "code": "SPLIT_SAFEGUARD_V2",
+      "title": "双层拆股防误杀熔断",
+      "metric": "TIER-1 EVENT + TIER-2 ±8%",
+      "desc": "Yahoo 拆股事件实时锁死 + 账面浮亏 ≤-30% 且接近 2/3/4/5/10/20x 倍数但前复权平稳时自动冻止损。",
+      "status": "ARMED"
+    },
+    {
+      "id": "G05",
+      "code": "GIT_REF_MUTEX",
+      "title": "分布式互斥锁与语义合并",
+      "metric": "FLOCK + GIT-REF CAS",
+      "desc": "本地 flock + 远端 refs/locks 原子租约锁防双跑；多端冲突按交易 UID 并集重放，绝不用文本强行覆盖。",
+      "status": "ARMED"
+    },
+    {
+      "id": "G06",
+      "code": "QUOTE_SLEEP_BREAKER",
+      "title": "报价新鲜度与休眠断路器",
+      "metric": "US ≤5m | LSE ≤45m",
+      "desc": "休市或陈旧报价直接拒单；单轮巡检墙上时钟超 10 分钟（防合盖休眠唤醒后执行过期指令）立即熔断弃单。",
+      "status": "ARMED"
+    }
+  ]
+};
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const MINUS = '−';
+const C = {
+  amber: '#f0b43c', bench: '#7d8794', up: '#2fbf71', down: '#ef5b5b', hold: '#8a96a8',
+  watch: '#a68cf2', pane: '#13181d', rule: '#252c35', ink: '#e7eaee', ink2: '#a2acb8', ink3: '#727d8a'
+};
+/* Categorical order for holdings (validated for colour-blind separation on the dark pane). */
+const SERIES = ['#338ced', '#e76624', '#9887ef', '#d28e05', '#e24d8b'];
+const OTHER = '#5d6773';
+
+let chartMode = 'pct';
+
+function n(v) { const x = Number(v); return Number.isFinite(x) ? x : 0; }
+function sign(v) { return n(v) >= 0 ? '+' : MINUS; }
+function pct(v, d = 2) { return `${sign(v)}${Math.abs(n(v)).toFixed(d)}%`; }
+function gbp(v, d = 2) {
+  return `£${Math.abs(n(v)).toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d })}`;
+}
+function sgbp(v, d = 2) { return `${sign(v)}${gbp(v, d)}`; }
+function tone(v) { return n(v) >= 0 ? 'up' : 'down'; }
+function $(id) { return document.getElementById(id); }
+
+function togglePortrait() {
+  const on = !document.body.classList.contains('portrait-mode');
+  document.body.classList.toggle('portrait-mode', on);
+  $('btn-portrait').setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+
+function setChartMode(mode) {
+  chartMode = mode;
+  $('btn-mode-pct').classList.toggle('active', mode === 'pct');
+  $('btn-mode-gbp').classList.toggle('active', mode === 'gbp');
+  renderChart();
+}
+
+/* ── Header, scoreboard, facts ───────────────── */
+function renderHeader() {
+  const p = DATA.portfolio;
+  const model = DATA.meta.primary_model || 'AI';
+  $('st-cycle').textContent = String(DATA.meta.last_auto_cycle_utc || '—')
+    .replace(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}):\d{2}Z$/, '$1 $2 UTC');
+  $('st-bar').textContent = DATA.meta.max_bar_date || '—';
+  $('st-model').textContent = model;
+  $('legend-model-label').textContent = `AI 沙盒（${model}）`;
+  $('cot-title').textContent = `AI 决策推理（${model}）`;
+  $('footer-meta').textContent = `快照生成于 ${DATA.meta.generated_utc}，行情来源 ${DATA.meta.market_source}`;
+  // Universe size and starting capital come from the payload, so adding a ticker or capital never leaves stale copy.
+  const capTxt = gbp(p.initial_capital_gbp, 0);
+  $('mast-sub').textContent = `${DATA.radar.length} 只美股和伦敦 ETF，从 ${capTxt} 起步，每轮由云端自动运行`;
+  $('chart-note').textContent = `都从 ${capTxt} 起算；鼠标移到图上（手机上手指左右划）看某一天`;
+  $('trend-title').textContent = `${DATA.radar.length} 只标的离 200 日均线有多远`;
+
+  const alpha = n(p.alpha_pct);
+  const verdict = Math.abs(alpha) < 0.005 ? '与标普 500 持平' : (alpha > 0 ? '跑赢标普 500' : '落后标普 500');
+  const vTone = alpha >= 0 ? 'up' : 'down';
+
+  $('scoreboard').innerHTML = `
+    <div class="score-cell">
+      <div class="score-label"><i class="key" style="background:var(--amber)"></i>AI 沙盒总净值</div>
+      <div class="score-big num">${esc(gbp(p.total_nav_gbp))}</div>
+      <div class="score-sub">
+        <span class="num ${tone(p.total_return_pct)}">${esc(pct(p.total_return_pct))}</span>
+        <span class="num ${tone(p.total_return_gbp)}">${esc(sgbp(p.total_return_gbp))}</span>
+        <span class="soft">本金 ${esc(gbp(p.initial_capital_gbp, 0))}</span>
+      </div>
+    </div>
+    <div class="score-cell">
+      <div class="score-label"><i class="key" style="border-top:2px dashed var(--bench); height:0"></i>同期全仓买标普 500</div>
+      <div class="score-mid num">${esc(gbp(p.bench_value_gbp))}</div>
+      <div class="score-sub">
+        <span class="num ${tone(p.bench_return_pct)}">${esc(pct(p.bench_return_pct))}</span>
+        <span class="soft">${esc(p.bench_symbol || 'VUAG.L')}</span>
+      </div>
+    </div>
+    <div class="score-cell">
+      <div class="score-label">两者差距</div>
+      <div class="verdict-num num ${vTone}">${esc(pct(alpha))}<span class="verdict-unit">个百分点</span></div>
+      <div class="score-sub"><span class="verdict-word ${vTone}">${alpha >= 0 ? '▲' : '▼'} ${esc(verdict)}</span></div>
+    </div>
+  `;
+
+  const zones = DATA.radar.reduce((a, r) => { a[r.zone] = (a[r.zone] || 0) + 1; return a; }, {});
+  const watchN = ((DATA.journal.latest_watch || {}).items || []).length;
+  const pendingN = n(p.pending_order_count);
+  const facts = [
+    {
+      label: '仓位',
+      val: `${n(p.exposure_pct).toFixed(1)}%`,
+      sub: `<span>持仓 ${esc(gbp(p.holdings_mv_gbp, 0))}</span><span>现金 ${esc(gbp(p.available_cash_gbp, 0))}</span>`
+    },
+    {
+      label: '已成交调仓',
+      val: `${n(p.trade_count)} 笔`,
+      sub: `<span><span class="up">买 ${n(p.buy_count)}</span> / <span class="down">卖 ${n(p.sell_count)}</span></span>` +
+           (pendingN > 0 ? `<span class="chip chip-warn">⚠ ${pendingN} 笔挂单待确认</span>` : '')
+    },
+    {
+      label: '已落袋 / 持仓浮动',
+      val: `<span class="${tone(p.realized_pnl_gbp)}">${esc(sgbp(p.realized_pnl_gbp))}</span>`,
+      sub: `<span>浮动 <span class="num ${tone(p.unrealized_pnl_gbp)}">${esc(sgbp(p.unrealized_pnl_gbp))}</span></span>`
+    },
+    {
+      label: '现在可买的标的',
+      val: `${zones.buy_ok || 0} / ${DATA.radar.length}`,
+      sub: `<span>缓冲带 ${zones.hold || 0}</span><span>均线下方 ${zones.sell || 0}</span><span>观察 ${watchN}</span>`
+    }
+  ];
+  $('facts').innerHTML = facts.map(f => `
+    <div class="fact">
+      <div class="fact-label">${esc(f.label)}</div>
+      <div class="fact-val num">${f.val}</div>
+      <div class="fact-sub num">${f.sub}</div>
+    </div>`).join('');
+
+  if (DATA.backtest) {
+    const b = DATA.backtest;
+    $('bt-note').innerHTML = `
+      6 年回测（<span class="num">${esc(b.period)}</span>）：同一策略年化 <b class="num">${esc(pct(b.strategy_cagr_pct, 1))}</b>，
+      同期标普 500 年化 <b class="num">${esc(pct(b.bench_cagr_pct, 1))}</b>；
+      最大回撤 <b class="num">${esc(pct(b.strategy_mdd_pct, 1))}</b>（标普 <span class="num">${esc(pct(b.bench_mdd_pct, 1))}</span>）。
+      <span class="caveat">样本内回测，参数经同期数据挑选，不代表未来收益</span>`;
+  } else {
+    $('bt-note').style.display = 'none';
+  }
+}
+
+/* ── Positions ───────────────────────────────── */
+function renderPositions() {
+  const p = DATA.portfolio;
+  const hs = (p.holdings || []).slice();
+  const colorOf = i => (i < SERIES.length ? SERIES[i] : OTHER);
+
+  const segs = hs.map((h, i) => ({ label: h.symbol, pct: n(h.weight_pct), color: colorOf(i) }));
+  segs.push({ label: '现金', pct: n(p.cash_weight_pct), color: '#3a434e' });
+  $('alloc-bar').innerHTML = segs.filter(s => s.pct > 0).map(s =>
+    `<div style="flex:${s.pct} 0 0; background:${s.color}" title="${esc(s.label)} ${s.pct.toFixed(1)}%"></div>`
+  ).join('');
+
+  const rows = hs.map((h, i) => `
+    <tr>
+      <td>
+        <div class="pos-sym"><i class="sw" style="background:${colorOf(i)}"></i><span class="num">${esc(h.symbol)}</span></div>
+        <div class="pos-name">${esc(h.name)}</div>
+      </td>
+      <td class="num">${n(h.weight_pct).toFixed(1)}%<div class="muted" style="font-size:12px">${esc(gbp(h.market_value_gbp, 0))}</div>
+        <div class="cap" title="占单票上限 ${n(h.cap_used_pct).toFixed(0)}%"><i style="width:${Math.max(0, Math.min(100, n(h.cap_used_pct)))}%"></i></div></td>
+      <td class="num ${tone(h.unrealized_pnl_pct)}">${esc(pct(h.unrealized_pnl_pct))}<div style="font-size:12px">${esc(sgbp(h.unrealized_pnl_gbp))}</div></td>
+    </tr>`).join('');
+
+  const cash = `
+    <tr class="cash-row">
+      <td><div class="pos-sym"><i class="sw" style="background:#3a434e"></i><span>现金 GBP</span></div></td>
+      <td class="num">${n(p.cash_weight_pct).toFixed(1)}%<div class="muted" style="font-size:12px">${esc(gbp(p.available_cash_gbp))}</div></td>
+      <td class="num muted">—</td>
+    </tr>`;
+  $('pos-body').innerHTML = (rows || '') + cash;
+
+  const notes = ['单笔上限 £180', '单票上限 40%'];
+  if (n(p.pending_buy_gbp) > 0) notes.unshift(`挂单预留 ${gbp(p.pending_buy_gbp)}`);
+  $('pos-foot').textContent = notes.join('，');
+}
+
+/* ── Equity chart ────────────────────────────── */
+function niceStep(span, target) {
+  const raw = span / Math.max(1, target);
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const f = raw / mag;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag;
+}
+
+function renderChart() {
+  const box = $('chart-box');
+  const svg = $('equity-svg');
+  const tip = $('chart-tip');
+  const pts = DATA.portfolio.daily_curve || [];
+  const W = Math.max(280, box.clientWidth || 760);
+  if (!pts.length) { svg.setAttribute('height', 40); svg.innerHTML = ''; return; }
+
+  const narrow = W < 560;
+  const pad = { l: narrow ? 46 : 56, r: narrow ? 62 : 84 };
+  const mainTop = 10, mainH = narrow ? 210 : 290;
+  const gapTop = mainTop + mainH + 34, gapH = narrow ? 64 : 80;
+  const H = gapTop + gapH + 26;
+  const plotW = W - pad.l - pad.r;
+  svg.setAttribute('height', H);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  const A = pts.map(d => chartMode === 'pct' ? n(d.return_pct) : n(d.nav_gbp));
+  const B = pts.map(d => chartMode === 'pct' ? n(d.bench_pct) : n(d.bench_gbp));
+  const G = pts.map(d => n(d.alpha_pct));
+
+  let lo = Math.min(...A, ...B), hi = Math.max(...A, ...B);
+  const base = chartMode === 'pct' ? 0 : n(DATA.portfolio.initial_capital_gbp);
+  lo = Math.min(lo, base); hi = Math.max(hi, base);
+  const minSpan = chartMode === 'pct' ? 2 : 30;
+  if (hi - lo < minSpan) { const m = (hi + lo) / 2; lo = m - minSpan / 2; hi = m + minSpan / 2; }
+  const step = niceStep(hi - lo, narrow ? 4 : 5);
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+
+  const x = i => pad.l + (pts.length > 1 ? (i / (pts.length - 1)) * plotW : plotW / 2);
+  const y = v => mainTop + (1 - (v - lo) / (hi - lo)) * mainH;
+  const gMax = Math.max(0.5, ...G.map(Math.abs)) * 1.15;
+  const gy = v => gapTop + gapH / 2 - (v / gMax) * (gapH / 2);
+  const fmtTick = v => chartMode === 'pct' ? `${v > 0 ? '+' : v < 0 ? MINUS : ''}${Math.abs(v).toFixed(step < 1 ? 1 : 0)}%` : `£${v.toFixed(0)}`;
+  const fmtEnd = v => chartMode === 'pct' ? pct(v) : gbp(v, 0);
+
+  let g = '';
+  for (let v = lo; v <= hi + step / 2; v += step) {
+    const yy = y(v).toFixed(1);
+    const isBase = Math.abs(v - base) < step / 1000;
+    g += `<line x1="${pad.l}" y1="${yy}" x2="${W - pad.r}" y2="${yy}" stroke="${isBase ? '#3d4652' : C.rule}" />`;
+    g += `<text x="${pad.l - 8}" y="${(+yy + 4).toFixed(1)}" text-anchor="end" fill="${C.ink3}" font-size="11">${esc(fmtTick(v))}</text>`;
+  }
+
+  // Gap ribbon (AI minus S&P, percentage points): green above zero, red below.
+  const zeroY = gy(0).toFixed(1);
+  const gLine = pts.map((d, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${gy(G[i]).toFixed(1)}`).join('');
+  const gArea = `${gLine}L${x(pts.length - 1).toFixed(1)},${zeroY}L${x(0).toFixed(1)},${zeroY}Z`;
+  g += `
+    <defs>
+      <clipPath id="clip-pos"><rect x="0" y="${gapTop - 4}" width="${W}" height="${(+zeroY - gapTop + 4).toFixed(1)}"/></clipPath>
+      <clipPath id="clip-neg"><rect x="0" y="${zeroY}" width="${W}" height="${(gapTop + gapH + 4 - zeroY).toFixed(1)}"/></clipPath>
+      <linearGradient id="amberFade" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${C.amber}" stop-opacity="0.16"/>
+        <stop offset="100%" stop-color="${C.amber}" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <text class="cjk" x="${pad.l}" y="${gapTop - 12}" fill="${C.ink2}" font-size="12">每天领先 / 落后标普多少（百分点）</text>
+    <line x1="${pad.l}" y1="${zeroY}" x2="${W - pad.r}" y2="${zeroY}" stroke="#3d4652" />
+    <text x="${pad.l - 8}" y="${(+zeroY + 4).toFixed(1)}" text-anchor="end" fill="${C.ink3}" font-size="11">0</text>
+    <path d="${gArea}" fill="${C.up}" fill-opacity="0.28" clip-path="url(#clip-pos)" />
+    <path d="${gArea}" fill="${C.down}" fill-opacity="0.28" clip-path="url(#clip-neg)" />
+    <path d="${gLine}" fill="none" stroke="${C.up}" stroke-width="1.5" clip-path="url(#clip-pos)" />
+    <path d="${gLine}" fill="none" stroke="${C.down}" stroke-width="1.5" clip-path="url(#clip-neg)" />
+    <text x="${(x(pts.length - 1) + 10).toFixed(1)}" y="${(gy(G[G.length - 1]) + 4).toFixed(1)}" fill="${G[G.length - 1] >= 0 ? C.up : C.down}" font-size="12" font-weight="600">${esc(pct(G[G.length - 1]))}</text>
+  `;
+
+  // X labels under the ribbon
+  const maxLabels = Math.max(2, Math.min(7, Math.floor(plotW / 74)));
+  const xs = Math.max(1, Math.ceil((pts.length - 1) / (maxLabels - 1)));
+  pts.forEach((d, i) => {
+    const nearEnd = i !== pts.length - 1 && (pts.length - 1 - i) < xs * 0.6;
+    if ((i % xs === 0 && !nearEnd) || i === pts.length - 1) {
+      g += `<text x="${x(i).toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="${C.ink3}" font-size="11">${esc(d.date)}</text>`;
+    }
+  });
+
+  const pathA = A.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  const pathB = B.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  const areaA = `${pathA}L${x(pts.length - 1).toFixed(1)},${mainTop + mainH}L${x(0).toFixed(1)},${mainTop + mainH}Z`;
+
+  let marks = '';
+  pts.forEach((d, i) => {
+    const ev = d.events || [];
+    const buy = ev.some(e => e.action === 'BUY');
+    const sell = ev.some(e => e.action === 'SELL');
+    const cx = x(i).toFixed(1), cy = y(A[i]).toFixed(1);
+    if (buy && sell) {
+      marks += `<circle cx="${cx}" cy="${cy}" r="4.5" fill="${C.up}" stroke="${C.pane}" stroke-width="2"/>`;
+      marks += `<circle cx="${cx}" cy="${cy}" r="8" fill="none" stroke="${C.down}" stroke-width="2"/>`;
+    } else if (buy || sell) {
+      marks += `<circle cx="${cx}" cy="${cy}" r="4.5" fill="${buy ? C.up : C.down}" stroke="${C.pane}" stroke-width="2"/>`;
+    }
+  });
+
+  const last = pts.length - 1;
+  let yA = y(A[last]), yB = y(B[last]);
+  if (Math.abs(yA - yB) < 30) { const m = (yA + yB) / 2, s = yA <= yB ? -15 : 15; yA = m + s; yB = m - s; }
+  const xe = x(last) + 10;
+  const ends = `
+    <text x="${xe}" y="${(yA + 1).toFixed(1)}" fill="${C.amber}" font-size="13" font-weight="700">${esc(fmtEnd(A[last]))}</text>
+    <text class="cjk" x="${xe}" y="${(yA + 15).toFixed(1)}" fill="${C.ink3}" font-size="11">AI 沙盒</text>
+    <text x="${xe}" y="${(yB + 1).toFixed(1)}" fill="${C.ink2}" font-size="13" font-weight="600">${esc(fmtEnd(B[last]))}</text>
+    <text class="cjk" x="${xe}" y="${(yB + 15).toFixed(1)}" fill="${C.ink3}" font-size="11">标普 500</text>`;
+
+  svg.innerHTML = `
+    ${g}
+    <path d="${areaA}" fill="url(#amberFade)" />
+    <path d="${pathB}" fill="none" stroke="${C.bench}" stroke-width="1.6" stroke-dasharray="5 4" />
+    <path d="${pathA}" fill="none" stroke="${C.amber}" stroke-width="2.2" stroke-linejoin="round" />
+    <g id="hover" visibility="hidden">
+      <line id="hv-line" y1="${mainTop}" y2="${gapTop + gapH}" stroke="rgba(231,234,238,0.35)" />
+      <circle id="hv-b" r="3.5" fill="${C.bench}" stroke="${C.pane}" stroke-width="2"/>
+      <circle id="hv-a" r="4" fill="${C.amber}" stroke="${C.pane}" stroke-width="2"/>
+      <circle id="hv-g" r="3" fill="${C.ink}" />
+    </g>
+    ${marks}
+    <circle cx="${x(last).toFixed(1)}" cy="${y(A[last]).toFixed(1)}" r="3.5" fill="${C.amber}" />
+    ${ends}
+  `;
+
+  const hover = svg.querySelector('#hover');
+  const show = clientX => {
+    const r = svg.getBoundingClientRect();
+    const px = (clientX - r.left) * (W / r.width);
+    const i = Math.max(0, Math.min(last, Math.round(((px - pad.l) / Math.max(1, plotW)) * last)));
+    const d = pts[i];
+    const cx = x(i);
+    svg.querySelector('#hv-line').setAttribute('x1', cx);
+    svg.querySelector('#hv-line').setAttribute('x2', cx);
+    svg.querySelector('#hv-a').setAttribute('cx', cx); svg.querySelector('#hv-a').setAttribute('cy', y(A[i]));
+    svg.querySelector('#hv-b').setAttribute('cx', cx); svg.querySelector('#hv-b').setAttribute('cy', y(B[i]));
+    svg.querySelector('#hv-g').setAttribute('cx', cx); svg.querySelector('#hv-g').setAttribute('cy', gy(G[i]));
+    hover.setAttribute('visibility', 'visible');
+
+    const ev = (d.events || []).map(e => `
+      <div><span class="chip ${e.action === 'BUY' ? 'chip-up' : 'chip-down'}">${e.action === 'BUY' ? '买入' : (e.action === 'SELL' ? '卖出' : esc(e.action))} ${esc(e.symbol)}</span>
+      <span class="num"> ${esc(gbp(e.amount_gbp, 0))}</span><span class="muted num">（本金 ${n(e.capital_pct).toFixed(1)}%）</span></div>`).join('');
+    tip.innerHTML = `
+      <div class="tip-date num">${esc(d.full_date)}${d.is_anchor ? '　建仓起点' : ''}</div>
+      <div class="tip-row"><span class="soft">AI 沙盒</span><span class="num"><b>${esc(gbp(d.nav_gbp))}</b> ${esc(pct(d.return_pct))}</span></div>
+      <div class="tip-row"><span class="soft">标普 500</span><span class="num">${esc(gbp(d.bench_gbp))} ${esc(pct(d.bench_pct))}</span></div>
+      <div class="tip-row"><span class="soft">差距</span><b class="num ${tone(d.alpha_pct)}">${esc(pct(d.alpha_pct))}</b></div>
+      ${ev ? `<div class="tip-events">${ev}</div>` : ''}`;
+    tip.style.display = 'block';
+    const bw = box.clientWidth, tw = tip.offsetWidth;
+    const left = cx / (W / bw) > bw * 0.55 ? cx / (W / bw) - tw - 14 : cx / (W / bw) + 14;
+    tip.style.left = `${Math.max(0, Math.min(bw - tw, left))}px`;
+  };
+  const hide = () => { tip.style.display = 'none'; hover.setAttribute('visibility', 'hidden'); };
+  svg.onpointermove = e => show(e.clientX);
+  svg.onpointerdown = e => show(e.clientX);
+  svg.onpointerleave = hide;
+}
+
+/* ── SMA200 strip plot ───────────────────────── */
+const ZONE = {
+  buy_ok: { label: '可买', color: C.up },
+  hold: { label: '缓冲带', color: C.hold },
+  sell: { label: '均线下方', color: C.down },
+  unknown: { label: '数据不足', color: '#5d6773' }
+};
+
+function renderStrip() {
+  const box = $('strip-box');
+  const svg = $('strip-svg');
+  const W = Math.max(280, box.clientWidth || 760);
+  const known = DATA.radar.filter(r => r.zone !== 'unknown' && r.gap_pct !== null && r.sma200 !== null);
+  const unknown = DATA.radar.filter(r => !known.includes(r));
+  const pad = { l: 16, r: 16 };
+  const plotW = W - pad.l - pad.r;
+  const maxAbs = Math.max(6, ...known.map(r => Math.abs(n(r.gap_pct))));
+  const lim = Math.min(40, Math.ceil((maxAbs + 1) / 5) * 5);
+  const xv = v => pad.l + ((Math.max(-lim, Math.min(lim, v)) + lim) / (2 * lim)) * plotW;
+
+  // Stack labels into lanes so close tickers don't collide.
+  const sorted = known.slice().sort((a, b) => n(a.gap_pct) - n(b.gap_pct));
+  const laneEnd = [];
+  const placed = sorted.map(r => {
+    const cx = xv(n(r.gap_pct));
+    const w = String(r.symbol).length * 7.4 + 10;
+    let lane = laneEnd.findIndex(e => e < cx - w / 2);
+    if (lane < 0) { lane = laneEnd.length; laneEnd.push(0); }
+    laneEnd[lane] = cx + w / 2;
+    return { r, cx, lane };
+  });
+  const lanes = Math.max(1, laneEnd.length);
+  const axisY = 18 + lanes * 17 + 8;
+  const H = axisY + 44;
+  svg.setAttribute('height', H);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  const x2n = xv(-2), x2p = xv(2);
+  let s = `
+    <rect x="${pad.l}" y="6" width="${(x2n - pad.l).toFixed(1)}" height="${axisY - 2}" fill="${C.down}" fill-opacity="0.06"/>
+    <rect x="${x2n.toFixed(1)}" y="6" width="${(x2p - x2n).toFixed(1)}" height="${axisY - 2}" fill="${C.hold}" fill-opacity="0.16"/>
+    <rect x="${x2p.toFixed(1)}" y="6" width="${(W - pad.r - x2p).toFixed(1)}" height="${axisY - 2}" fill="${C.up}" fill-opacity="0.06"/>
+    <line x1="${pad.l}" y1="${axisY}" x2="${W - pad.r}" y2="${axisY}" stroke="#3d4652"/>`;
+
+  const tickStep = lim > 20 ? 10 : 5;
+  for (let v = -lim; v <= lim; v += tickStep) {
+    const tx = xv(v).toFixed(1);
+    s += `<line x1="${tx}" y1="${axisY}" x2="${tx}" y2="${axisY + 4}" stroke="#3d4652"/>`;
+    s += `<text x="${tx}" y="${axisY + 16}" text-anchor="middle" fill="${C.ink3}" font-size="11">${v === 0 ? '均线' : (v > 0 ? '+' : MINUS) + Math.abs(v) + '%'}</text>`;
+  }
+  const zl = (label, cx, color) => `<text class="cjk" x="${cx.toFixed(1)}" y="${axisY + 34}" text-anchor="middle" fill="${color}" font-size="12">${label}</text>`;
+  s += zl('← 均线下方：自动清仓', (pad.l + x2n) / 2, C.down);
+  if (x2p - x2n > 54) s += zl('缓冲带', (x2n + x2p) / 2, '#b5bfcc');
+  s += zl('可买区 →', (x2p + W - pad.r) / 2, C.up);
+
+  placed.forEach(({ r, cx, lane }) => {
+    const ly = axisY - 14 - lane * 17;
+    const z = ZONE[r.zone] || ZONE.unknown;
+    const clipped = Math.abs(n(r.gap_pct)) > lim;
+    if (lane > 0) s += `<line x1="${cx.toFixed(1)}" y1="${axisY - 6}" x2="${cx.toFixed(1)}" y2="${ly + 3}" stroke="#3d4652"/>`;
+    s += `<g class="strip-dot" data-sym="${esc(r.symbol)}">
+      <title>${esc(r.symbol)} ${esc(r.name)}：偏离 200 日均线 ${esc(pct(r.gap_pct))}${r.is_held ? '（持仓中）' : ''}</title>
+      <rect x="${(cx - 30).toFixed(1)}" y="${ly - 12}" width="60" height="${axisY - ly + 20}" fill="transparent"/>
+      <text x="${cx.toFixed(1)}" y="${ly}" text-anchor="middle" fill="${r.is_held ? C.ink : C.ink2}" font-size="11.5" font-weight="${r.is_held ? 700 : 500}">${esc(r.symbol)}${clipped ? (n(r.gap_pct) > 0 ? ' ›' : ' ‹') : ''}</text>
+      ${r.is_held ? `<circle cx="${cx.toFixed(1)}" cy="${axisY}" r="8.5" fill="none" stroke="${C.amber}" stroke-width="2"/>` : ''}
+      <circle cx="${cx.toFixed(1)}" cy="${axisY}" r="5" fill="${z.color}" stroke="${C.pane}" stroke-width="2"/>
+    </g>`;
+  });
+  svg.innerHTML = s;
+
+  svg.querySelectorAll('.strip-dot').forEach(el => {
+    const sym = el.getAttribute('data-sym');
+    el.addEventListener('pointerenter', () => document.querySelectorAll(`#radar-tbody tr[data-sym="${CSS.escape(sym)}"]`).forEach(tr => tr.classList.add('hl')));
+    el.addEventListener('pointerleave', () => document.querySelectorAll('#radar-tbody tr.hl').forEach(tr => tr.classList.remove('hl')));
+  });
+
+  const heldN = known.filter(r => r.is_held).length;
+  $('strip-note').innerHTML =
+    `圆点颜色 = 当前信号；带金色外圈的 ${heldN} 只是当前持仓。` +
+    (unknown.length ? ` 不足 200 天数据、暂不判断：${unknown.map(r => esc(r.symbol)).join('、')}。` : '');
+}
+
+/* ── Trend table ─────────────────────────────── */
+function spark(arr, color) {
+  if (!arr || !arr.length) return '';
+  const w = 72, h = 22;
+  const p = arr.map((v, i) => `${((i / Math.max(1, arr.length - 1)) * w).toFixed(1)},${(h - 2 - (n(v) / 100) * (h - 4)).toFixed(1)}`).join(' ');
+  return `<svg width="${w}" height="${h}" aria-hidden="true" style="vertical-align:middle"><polyline fill="none" stroke="${color}" stroke-width="1.5" points="${p}"/></svg>`;
+}
+
+function renderRadar(filter = 'all') {
+  const rows = DATA.radar.filter(r => {
+    if (filter === 'all') return true;
+    if (filter === 'watch') return r.watch_score !== null;
+    if (filter === 'held') return !!r.is_held;
+    return r.zone === filter;
+  });
+  const tbody = $('radar-tbody');
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="11" class="muted">这一类目前没有标的。</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map(r => {
+    const unknown = r.zone === 'unknown' || r.sma200 === null || r.gap_pct === null;
+    const z = unknown ? ZONE.unknown : (ZONE[r.zone] || ZONE.unknown);
+    let status = '<span class="muted">—</span>';
+    if (r.is_held) status = '<span class="chip chip-amber">持仓中</span>';
+    else if (r.watch_score !== null) status = `<span class="chip chip-watch" title="${esc(r.watch_reason || '')}">观察 ${n(r.watch_score)}/10</span>`;
+    const rsi = n(r.rsi14);
+    return `
+      <tr data-sym="${esc(r.symbol)}">
+        <td><span class="sig" style="color:${z.color}"><i style="background:${z.color}"></i>${esc(z.label)}</span></td>
+        <td class="name-cell"><div class="t-sym num">${esc(r.symbol)}</div><div class="t-name">${esc(r.name)}</div></td>
+        <td class="r num opt">${esc(r.price)} <span class="muted" style="font-size:11px">${esc(r.currency)}</span></td>
+        <td class="r num soft opt">${unknown ? '数据不足' : esc(r.sma200)}</td>
+        <td class="r num" style="color:${z.color}; font-weight:600">${unknown ? '—' : esc(pct(r.gap_pct))}</td>
+        <td class="r num opt ${tone(r.chg_1d_pct)}">${esc(pct(r.chg_1d_pct))}</td>
+        <td class="r num opt ${tone(r.chg_5d_pct)}">${esc(pct(r.chg_5d_pct))}</td>
+        <td class="r num soft opt">${rsi.toFixed(1)}</td>
+        <td class="r num opt ${n(r.quant_score) >= 18 ? '' : 'soft'}">${n(r.quant_score).toFixed(1)}</td>
+        <td class="opt">${spark(r.sparkline, z.color)}</td>
+        <td>${status}</td>
+      </tr>`;
+  }).join('');
+}
+
+function filterRadar(mode, btn) {
+  document.querySelectorAll('#radar-filters .btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderRadar(mode);
+}
+
+/* ── Day log (written for readers with no finance background) ── */
+const CLOSED_OK = new Set(['FILLED', 'UNKNOWN']);
+
+function nameOf(sym) {
+  const r = (DATA.radar || []).find(x => x.symbol === sym);
+  return r ? r.name : '';
+}
+
+/* Turn broker / guard-rail jargon into one plain reason. Unknown text falls back to a generic sentence. */
+function explainFailure(text) {
+  const t = String(text || '');
+  if (/404|entity-not-found|Ticker does/i.test(t)) return '券商那边找不到这只股票的代码，订单被退了回来';
+  if (/insufficient|余额不足|资金不足|not enough/i.test(t)) return '账户里可用的现金不够';
+  if (/休市|market\s*(is\s*)?closed|not open/i.test(t)) return '当时市场没开门';
+  if (/报价|stale|陈旧|过期/i.test(t)) return '拿到的价格太旧，为了安全没有下单';
+  if (/超时|timeout/i.test(t)) return '和券商的连接超时了';
+  if (/冷却|cooldown|买回/i.test(t)) return '刚卖出不久，还在禁止买回的冷却期';
+  if (/上限|集中度|cap/i.test(t)) return '金额超过了代码定的单笔或单票上限';
+  if (/均线|SMA|缓冲带/i.test(t)) return '不满足 200 日均线的买卖规则';
+  return '券商或代码里的安全规则没有放行';
+}
+
+function londonAndBeijing(date, time) {
+  const d = new Date(`${date}T${time}:00Z`);
+  if (Number.isNaN(d.getTime())) return { main: time, sub: 'UTC' };
+  const fmt = tz => d.toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false });
+  const dayOf = tz => d.toLocaleDateString('en-CA', { timeZone: tz });
+  const bjNextDay = dayOf('Asia/Shanghai') !== dayOf('Europe/London');
+  return { main: fmt('Europe/London'), sub: `北京 ${bjNextDay ? '次日 ' : ''}${fmt('Asia/Shanghai')}` };
+}
+
+function clip(s) {
+  const t = String(s || '').trim();
+  return t.length >= 160 ? `${t.replace(/[，。、；,.;\s]+$/, '')}……` : t;
+}
+
+/* A rejected BUY/SELL is followed by a "风控拦截" HOLD block at the same minute that carries the broker error.
+   Fold that block into the trade so a reader sees one event, not two. */
+function mergeDayEntries(entries) {
+  const out = entries.map(e => ({ ...e, detail: '' }));
+  const used = new Set();
+  out.forEach((e, i) => {
+    if ((e.action === 'BUY' || e.action === 'SELL') && !CLOSED_OK.has(e.status) && e.status !== 'PENDING') {
+      const j = out.findIndex((b, k) => !used.has(k) && k !== i && b.action === 'HOLD' && b.status === 'BLOCKED'
+        && b.date === e.date && b.time === e.time);
+      if (j >= 0) { e.detail = out[j].summary; used.add(j); }
+    }
+  });
+  return out.filter((_, k) => !used.has(k));
+}
+
+function describeEntry(e) {
+  const sym = esc(e.symbol);
+  const nm = esc(e.name || nameOf(e.symbol));
+  const who = nm ? `${nm}（${sym}）` : sym;
+  const amt = e.amount_gbp != null ? `<b class="num">${esc(gbp(e.amount_gbp))}</b>` : '';
+  const share = e.amount_gbp != null && n(DATA.portfolio.initial_capital_gbp) > 0
+    ? `，约占本金的 ${(n(e.amount_gbp) / n(DATA.portfolio.initial_capital_gbp) * 100).toFixed(1)}%` : '';
+  const isBuy = e.action === 'BUY';
+
+  if (e.action === 'BUY' || e.action === 'SELL') {
+    const why = { label: isBuy ? 'AI 为什么想买' : 'AI 为什么卖', text: clip(e.summary) };
+    if (e.status === 'PENDING') {
+      return { chip: 'chip-warn', badge: '等待成交', why,
+        line: `已经下单${isBuy ? '买入' : '卖出'} ${who} ${amt}，券商还没确认成交。确认之后才算数。` };
+    }
+    if (!CLOSED_OK.has(e.status)) {
+      return { chip: 'chip-warn', badge: isBuy ? '没买成' : '没卖成', why, tech: e.detail || e.status,
+        line: `AI 想${isBuy ? '买入' : '卖出'}${amt ? ' ' + amt + ' 的' : ''} ${who}，但${esc(explainFailure(e.detail || e.status))}，所以<b>这笔没有成交，钱没有动</b>。` };
+    }
+    if (isBuy) {
+      return { chip: 'chip-up', badge: '买入', why, line: `花 ${amt} 买入了 ${who}${share}。` };
+    }
+    const pnl = e.realized_pnl_gbp != null
+      ? `，这笔<b class="${tone(e.realized_pnl_gbp)}">${n(e.realized_pnl_gbp) >= 0 ? '赚了' : '亏了'} ${esc(gbp(e.realized_pnl_gbp))}</b>` : '';
+    return { chip: 'chip-down', badge: '卖出', why, line: `卖出了 ${who}，收回 ${amt}${pnl}。` };
+  }
+
+  if (e.status === 'BLOCKED') {
+    return { chip: 'chip-warn', badge: '被拦下', tech: e.summary,
+      line: `AI 给出的操作没通过代码里的安全规则（${esc(explainFailure(e.summary))}），这一轮<b>没有交易</b>。` };
+  }
+  return { chip: 'chip-plain', badge: '不动', why: { label: 'AI 为什么不动', text: clip(e.summary) },
+    line: `这一轮检查了全部 ${DATA.radar.length} 只标的，决定<b>不买也不卖</b>。` };
+}
+
+function renderDayLog() {
+  const log = (DATA.journal && DATA.journal.day_log) || { entries: [] };
+  const list = $('log-list');
+  const note = $('log-note');
+  if (!log.date || !log.entries || !log.entries.length) {
+    $('log-title').textContent = '今天 AI 做了什么';
+    note.textContent = '还没有运行记录。';
+    list.innerHTML = '<div class="empty">云端还没跑过任何一轮，有记录后会显示在这里。</div>';
+    return;
+  }
+  const [, mm, dd] = log.date.split('-');
+  const dayTxt = `${Number(mm)} 月 ${Number(dd)} 日`;
+  $('log-title').textContent = log.is_today ? `今天 AI 做了什么（${dayTxt}）` : `最近一天 AI 做了什么（${dayTxt}）`;
+
+  const entries = mergeDayEntries(log.entries);
+  const runs = new Set(log.entries.map(e => e.time)).size;
+  const trades = entries.filter(e => e.action !== 'HOLD');
+  const filled = trades.filter(e => CLOSED_OK.has(e.status)).length;
+  const pending = trades.filter(e => e.status === 'PENDING').length;
+  const failed = trades.length - filled - pending;
+  const blocked = entries.filter(e => e.action === 'HOLD' && e.status === 'BLOCKED').length;
+  const holds = entries.filter(e => e.action === 'HOLD' && e.status !== 'BLOCKED').length;
+
+  const parts = [`成交 ${filled} 笔`];
+  if (pending) parts.push(`${pending} 笔等待成交`);
+  if (failed) parts.push(`${failed} 笔没成功`);
+  if (blocked) parts.push(`${blocked} 次被安全规则拦下`);
+  if (holds) parts.push(`${holds} 次决定不动`);
+
+  const pts = DATA.portfolio.daily_curve || [];
+  const idx = pts.findIndex(p => p.full_date === log.date && !p.is_anchor);
+  let pnl = '';
+  if (idx > 0) {
+    const diff = pts[idx].nav_gbp - pts[idx - 1].nav_gbp;
+    pnl = `收盘后总资产比前一天${diff >= 0 ? '多了' : '少了'} ${gbp(diff)}。`;
+  } else if (log.is_today) {
+    pnl = '今天美股还没收盘，今天赚了还是亏了要收盘后才知道。';
+  }
+  const prefix = log.is_today ? '今天' : '今天还没运行，这是最近一天的记录：当天';
+  note.textContent = `${prefix}云端一共跑了 ${runs} 轮：${parts.join('，')}。${pnl}`;
+
+  const rows = entries.slice().reverse().map(e => {
+    const t = londonAndBeijing(e.date, e.time);
+    const d = describeEntry(e);
+    const decider = e.model && e.model !== 'Quant Rule Engine' ? `由 AI（${esc(e.model)}）决定` : '由代码规则判断';
+    return `
+      <div class="log-row">
+        <div class="log-time"><span class="num">${esc(t.main)}</span><span class="log-time-sub">${esc(t.sub)}</span></div>
+        <div>
+          <div class="log-head"><span class="chip ${d.chip}">${d.chip === 'chip-warn' ? '⚠ ' : ''}${esc(d.badge)}</span><span class="muted" style="font-size:12px">${decider}</span></div>
+          <div class="log-line">${d.line}</div>
+          ${d.why && d.why.text ? `<div class="log-why"><span class="log-why-label">${esc(d.why.label)}：</span>${esc(d.why.text)}</div>` : ''}
+          ${d.tech ? `<details class="log-tech"><summary>技术细节（给开发者看）</summary><div>${esc(d.tech)}</div></details>` : ''}
+        </div>
+      </div>`;
+  });
+  const SHOW = 3;
+  list.innerHTML = rows.slice(0, SHOW).join('') + (rows.length > SHOW
+    ? `<details class="log-more"><summary>当天更早的 ${rows.length - SHOW} 条记录</summary>${rows.slice(SHOW).join('')}</details>`
+    : '') +
+    `<div class="log-glossary">怎么看：<b>本金</b> 是起步的 ${esc(gbp(DATA.portfolio.initial_capital_gbp, 0))}；<b>不动</b> 指这一轮不买也不卖；<b>被拦下 / 没成功</b> 时钱不会动。左边是伦敦时间，下面一行是北京时间。</div>`;
+}
+
+/* ── Decisions ───────────────────────────────── */
+let timeline = [];
+function buildTimeline() {
+  const trades = DATA.portfolio.trades || [];
+  const holds = (DATA.journal && DATA.journal.latest_holds) || [];
+  const out = [];
+  const verb = t => (t.action === 'BUY' ? '买' : '卖');
+  if (trades.length) out.push({ label: `最新交易 ${trades[0].date.slice(5)} ${verb(trades[0])} ${trades[0].symbol}`, item: trades[0] });
+  if (holds.length) {
+    const h = holds[holds.length - 1];
+    out.push({ label: `最新巡检 ${String(h.timestamp).slice(5, 16).replace('T', ' ')} 观望`, item: h });
+  }
+  trades.slice(1, 6).forEach(t => out.push({ label: `${t.date.slice(5)} ${verb(t)} ${t.symbol}`, item: t }));
+  return out;
+}
+
+function selectDecision(i) {
+  document.querySelectorAll('#decision-tabs .tab').forEach((el, k) => {
+    el.classList.toggle('active', k === i);
+    el.setAttribute('aria-selected', k === i ? 'true' : 'false');
+  });
+  const d = timeline[i].item;
+  const head = d.action === 'BUY'
+    ? `<span class="chip chip-up">买入 ${esc(d.symbol)}　<span class="mono">${esc(gbp(d.amount_gbp, 0))}</span>（本金的 ${n(d.capital_pct).toFixed(1)}%）</span>`
+    : d.action === 'SELL'
+      ? `<span class="chip chip-down">卖出 ${esc(d.symbol)}　收回 <span class="mono">${esc(gbp(d.amount_gbp, 0))}</span>（${esc(pct(d.realized_pnl_pct || 0, 1))}）</span>`
+      : '<span class="chip chip-plain">观望，不交易</span>';
+  const steps = [
+    ['新闻面：哪些消息是真的、有影响', d.step_news],
+    ['量化指标：均线、RSI、量化分', d.step_quant],
+    ['复核：买多少、现在买合不合适', d.step_risk]
+  ].filter(s => s[1]).map((s, k) => `
+    <div class="step">
+      <div class="step-n num">${k + 1}</div>
+      <div><div class="step-t">${esc(s[0])}</div><div class="step-b">${esc(s[1])}</div></div>
+    </div>`).join('');
+  $('decision-detail').innerHTML = `
+    <div class="dec-head">
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">${head}<span class="muted num" style="font-size:12px">${esc(d.model)}</span></div>
+      <div class="num muted" style="font-size:12px">${esc(d.timestamp)}</div>
+    </div>
+    <div class="steps">${steps || '<div class="empty">这条记录没有分步推理。</div>'}</div>
+    ${d.cot_en ? `<details class="raw"><summary>看模型原文</summary><div>${esc(d.cot_en)}</div></details>` : ''}`;
+}
+
+function renderDecisions() {
+  timeline = buildTimeline();
+  $('decision-tabs').innerHTML = timeline.map((t, i) =>
+    `<button class="tab ${i === 0 ? 'active' : ''}" role="tab" onclick="selectDecision(${i})">${esc(t.label)}</button>`
+  ).join('');
+  if (timeline.length) selectDecision(0);
+  else $('decision-detail').innerHTML = '<div class="empty">还没有决策记录。</div>';
+}
+
+/* ── Watchlist + guardrails ──────────────────── */
+function renderWatch() {
+  const w = (DATA.journal && DATA.journal.latest_watch) || { items: [] };
+  $('watch-note').textContent =
+    `最近一批记录于 ${w.timestamp || '—'}，累计 ${n(DATA.journal.total_watch_signals)} 条，用来事后检验 AI 打分准不准`;
+  const items = w.items || [];
+  $('watch-list').innerHTML = items.length ? items.map(it => `
+    <div class="watch-item">
+      <div class="watch-top">
+        <div><b class="num">${esc(it.symbol)}</b> <span class="muted" style="font-size:12px">${esc(it.name)}</span></div>
+        <span class="chip chip-watch">AI 评分 <span class="mono">${n(it.score)}/10</span></span>
+      </div>
+      <div class="watch-meta num">记录价 ${esc(it.price)} ${esc(it.currency)}，均线 ${esc(it.sma200)}，偏离 <span class="down">${esc(pct(it.gap_pct))}</span></div>
+      <div class="watch-text">${esc(it.reason)}</div>
+    </div>`).join('') : '<div class="empty">目前没有跌到均线下方、需要观察的标的。</div>';
+}
+
+function renderGuardrails() {
+  const gs = DATA.guardrails || [];
+  const armed = gs.filter(g => g.status === 'ARMED').length;
+  $('guard-count').textContent = armed === gs.length ? `${gs.length} 项全部生效` : `${armed} / ${gs.length} 项生效`;
+  if (armed !== gs.length) $('guard-count').className = 'chip chip-warn';
+  $('guardrail-grid').innerHTML = gs.map(g => `
+    <div class="guard">
+      <div class="guard-id num">${esc(g.id)}</div>
+      <div>
+        <div class="guard-top">
+          <span class="guard-title">${esc(g.title)}</span>
+          <span class="guard-on" style="${g.status === 'ARMED' ? '' : 'color:var(--warn)'}">${g.status === 'ARMED' ? '● 生效中' : '⚠ ' + esc(g.status)}</span>
+        </div>
+        <div class="guard-metric num">${esc(g.metric)}</div>
+        <div class="guard-desc">${esc(g.desc)}</div>
+      </div>
+    </div>`).join('');
+}
+
+renderHeader();
+renderPositions();
+renderChart();
+renderStrip();
+renderRadar('all');
+renderDayLog();
+renderDecisions();
+renderWatch();
+renderGuardrails();
+
+let rafId = 0;
+const ro = new ResizeObserver(() => {
+  cancelAnimationFrame(rafId);
+  rafId = requestAnimationFrame(() => { renderChart(); renderStrip(); });
+});
+ro.observe($('chart-box'));
+ro.observe($('strip-box'));
+</script>
+</body>
+</html>

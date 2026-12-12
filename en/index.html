@@ -1,0 +1,4190 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="color-scheme" content="dark" />
+<meta name="description" content="A £1,500 real-money AI trading sandbox: Gemini picks, a 200-day moving-average rule and hard-coded guardrails. Personal AI engineering experiment. Not financial advice." />
+<title>£1,500 Live AI Trading Sandbox</title>
+<style>
+  :root {
+    --page: #0d1115;
+    --pane: #13181d;
+    --pane-head: #10151a;
+    --raised: #1b2128;
+    --rule: #252c35;
+    --rule-strong: #343d48;
+    --ink: #e7eaee;
+    --ink-2: #a2acb8;
+    --ink-3: #727d8a;
+    --amber: #f0b43c;
+    --amber-soft: rgba(240, 180, 60, 0.13);
+    --up: #2fbf71;
+    --up-soft: rgba(47, 191, 113, 0.13);
+    --down: #ef5b5b;
+    --down-soft: rgba(239, 91, 91, 0.13);
+    --hold: #8a96a8;
+    --hold-soft: rgba(138, 150, 168, 0.16);
+    --watch: #a68cf2;
+    --watch-soft: rgba(166, 140, 242, 0.14);
+    --warn: #f18a59;
+    --warn-soft: rgba(241, 138, 89, 0.14);
+    --bench: #7d8794;
+    --mono: 'SF Mono', ui-monospace, 'Menlo', 'Consolas', 'Liberation Mono', monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--page);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.55;
+    padding: 0 0 40px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+  .num, .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  .up { color: var(--up); }
+  .down { color: var(--down); }
+  .muted { color: var(--ink-3); }
+  .soft { color: var(--ink-2); }
+
+  
+  .shell {
+    container-type: inline-size;
+    container-name: shell;
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 0 28px;
+  }
+  body.portrait-mode .shell { max-width: 440px; padding: 0 12px; }
+
+  
+  .statusline {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: rgba(13, 17, 21, 0.94);
+    backdrop-filter: blur(6px);
+    border-bottom: 1px solid var(--rule);
+    margin-bottom: 26px;
+  }
+  .statusline-inner {
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 9px 28px;
+    display: flex;
+    align-items: center;
+    gap: 10px 22px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+  body.portrait-mode .statusline { position: static; }
+  body.portrait-mode .statusline-inner { max-width: 440px; padding: 9px 12px; }
+  .live { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 600; }
+  .live-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--up);
+    box-shadow: 0 0 0 3px rgba(47, 191, 113, 0.18);
+  }
+  .status-item b { color: var(--ink); font-weight: 500; }
+  .status-spacer { flex: 1; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    min-height: 30px; padding: 5px 11px;
+    background: transparent; color: var(--ink-2);
+    border: 1px solid var(--rule-strong); border-radius: 3px;
+    font: 500 12.5px/1.3 var(--sans);
+    cursor: pointer; text-decoration: none; white-space: nowrap;
+  }
+  .btn:hover { color: var(--ink); border-color: var(--ink-3); }
+  .btn[aria-pressed="true"], .btn.active { color: var(--page); background: var(--amber); border-color: var(--amber); }
+  .seg { display: inline-flex; }
+  .seg .btn { border-radius: 0; }
+  .seg .btn + .btn { margin-left: -1px; }
+  .seg .btn:first-child { border-radius: 3px 0 0 3px; }
+  .seg .btn:last-child { border-radius: 0 3px 3px 0; }
+
+  
+  .masthead {
+    display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap;
+    margin-bottom: 18px;
+  }
+  .masthead h1 { font-size: 20px; font-weight: 650; letter-spacing: 0.01em; }
+  .masthead .tag {
+    font-size: 12px; color: var(--amber);
+    border: 1px solid rgba(240, 180, 60, 0.4); border-radius: 3px; padding: 1px 7px;
+  }
+  .masthead .sub { font-size: 13px; color: var(--ink-3); flex-basis: 100%; }
+
+  .scoreboard {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+    border-top: 2px solid var(--amber);
+    border-bottom: 1px solid var(--rule);
+  }
+  .score-cell { padding: 18px 26px 20px 0; min-width: 0; }
+  .score-cell + .score-cell { padding-left: 26px; border-left: 1px solid var(--rule); }
+  .score-label { font-size: 13px; color: var(--ink-2); margin-bottom: 6px; }
+  .score-label .key {
+    display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 8px;
+    position: relative; top: -2px;
+  }
+  .score-big { font-size: 60px; font-weight: 500; line-height: 1.02; letter-spacing: -0.045em; color: var(--ink); }
+  .score-mid { font-size: 34px; font-weight: 500; line-height: 1.1; letter-spacing: -0.035em; padding-top: 14px; }
+  .score-sub { margin-top: 10px; font-size: 14px; display: flex; gap: 4px 14px; flex-wrap: wrap; align-items: baseline; }
+  .verdict-word { font-size: 15px; font-weight: 650; }
+  .verdict-num { font-size: 34px; font-weight: 500; letter-spacing: -0.035em; line-height: 1.1; padding-top: 14px; }
+  .verdict-unit { font-family: var(--sans); font-size: 14px; font-weight: 500; letter-spacing: 0; margin-left: 6px; }
+
+  .facts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-bottom: 1px solid var(--rule);
+    margin-bottom: 22px;
+  }
+  .fact { padding: 12px 18px 13px 0; min-width: 0; }
+  .fact + .fact { padding-left: 18px; border-left: 1px solid var(--rule); }
+  .fact-label { font-size: 12.5px; color: var(--ink-3); }
+  .fact-val { font-size: 20px; font-weight: 500; margin-top: 2px; }
+  .fact-sub { font-size: 12.5px; color: var(--ink-2); margin-top: 2px; display: flex; gap: 2px 10px; flex-wrap: wrap; }
+
+  
+  .tiles {
+    display: grid;
+    gap: 1px;
+    background: var(--rule);
+    border: 1px solid var(--rule);
+    margin-bottom: 22px;
+  }
+  .tiles-2-1 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .tiles-3-2 { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .pane { background: var(--pane); min-width: 0; }
+  .pane-head {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+    gap: 8px 14px;
+    padding: 11px 18px;
+    background: var(--pane-head);
+    border-bottom: 1px solid var(--rule);
+  }
+  .pane-title { font-size: 14px; font-weight: 650; }
+  .pane-note { font-size: 12.5px; color: var(--ink-3); margin-top: 1px; }
+  .pane-body { padding: 16px 18px 18px; }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 1px 7px; border-radius: 3px;
+    font-size: 12px; font-weight: 600; line-height: 1.6; white-space: nowrap;
+  }
+  .chip-up { background: var(--up-soft); color: var(--up); }
+  .chip-down { background: var(--down-soft); color: var(--down); }
+  .chip-hold { background: var(--hold-soft); color: #b5bfcc; }
+  .chip-watch { background: var(--watch-soft); color: var(--watch); }
+  .chip-warn { background: var(--warn-soft); color: var(--warn); }
+  .chip-amber { background: var(--amber-soft); color: var(--amber); }
+  .chip-plain { background: var(--raised); color: var(--ink-2); font-weight: 500; }
+  .chip .mono { letter-spacing: 0; }
+
+  
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--ink-2); margin-bottom: 6px; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .lg-line { width: 18px; height: 2px; }
+  .lg-dash { width: 18px; height: 0; border-top: 2px dashed var(--bench); }
+  .lg-dot { width: 8px; height: 8px; border-radius: 50%; }
+  .chart-box { position: relative; width: 100%; touch-action: pan-y; user-select: none; }
+  .chart-box svg { display: block; width: 100%; overflow: visible; }
+  .chart-box svg text { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .chart-box svg text.cjk { font-family: var(--sans); }
+  .tip {
+    position: absolute; top: 4px; z-index: 5; display: none; pointer-events: none;
+    min-width: 210px; max-width: min(300px, 100%);
+    background: var(--raised); border: 1px solid var(--rule-strong); border-radius: 4px;
+    padding: 9px 11px; font-size: 12.5px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  }
+  .tip-row { display: flex; justify-content: space-between; gap: 14px; white-space: nowrap; }
+  .tip-date { font-weight: 650; margin-bottom: 5px; }
+  .tip-events { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--rule-strong); display: flex; flex-direction: column; gap: 3px; }
+  .bt-note {
+    margin-top: 14px; padding: 11px 13px;
+    border-left: 2px solid var(--rule-strong);
+    background: var(--pane-head);
+    font-size: 12.5px; color: var(--ink-2); line-height: 1.7;
+  }
+  .bt-note b { color: var(--ink); font-weight: 500; }
+  .bt-note .caveat { color: var(--ink-3); display: block; }
+
+  
+  .alloc-bar { display: flex; gap: 2px; height: 12px; margin: 2px 0 14px; }
+  .alloc-bar div { height: 100%; min-width: 2px; }
+  .alloc-bar div:first-child { border-radius: 2px 0 0 2px; }
+  .alloc-bar div:last-child { border-radius: 0 2px 2px 0; }
+  .pos-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .pos-table th { text-align: right; font-weight: 500; font-size: 12px; color: var(--ink-3); padding: 0 0 7px 8px; border-bottom: 1px solid var(--rule); }
+  .pos-table th:first-child { text-align: left; padding-left: 0; }
+  .pos-table td { padding: 9px 0 9px 8px; border-bottom: 1px solid var(--rule); text-align: right; vertical-align: top; }
+  .pos-table td:first-child { text-align: left; padding-left: 0; }
+  .pos-table tr:last-child td { border-bottom: 0; }
+  .pos-sym { display: flex; align-items: center; gap: 8px; font-weight: 650; }
+  .pos-sym .sw { width: 9px; height: 9px; border-radius: 2px; flex-shrink: 0; }
+  .pos-name { font-size: 12px; color: var(--ink-3); margin-left: 17px; }
+  .cap { height: 3px; background: var(--rule); margin-top: 6px; position: relative; }
+  .cap i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink-3); }
+  .cash-row td { color: var(--ink-2); }
+  .pos-foot { margin-top: 12px; font-size: 12px; color: var(--ink-3); }
+
+  
+  .log-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 14px; padding: 11px 0; border-top: 1px solid var(--rule); }
+  .log-row:first-child { border-top: 0; padding-top: 0; }
+  .log-time { display: flex; flex-direction: column; padding-top: 1px; }
+  .log-time .num { color: var(--ink-2); font-size: 14px; }
+  .log-time-sub { font-size: 11.5px; color: var(--ink-3); }
+  .log-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 5px; }
+  .log-line { font-size: 14.5px; line-height: 1.7; color: var(--ink); max-width: 72ch; }
+  .log-line b { font-weight: 600; }
+  .log-why { margin-top: 6px; font-size: 13px; line-height: 1.7; color: var(--ink-2); max-width: 78ch; }
+  .log-why-label { color: var(--ink-3); }
+  .log-tech { margin-top: 6px; }
+  .log-tech summary { cursor: pointer; font-size: 12px; color: var(--ink-3); }
+  .log-tech summary:hover { color: var(--ink-2); }
+  .log-tech div { margin-top: 6px; padding: 8px 10px; background: var(--pane-head); border-left: 2px solid var(--rule-strong); font-family: var(--mono); font-size: 11.5px; line-height: 1.6; color: var(--ink-3); overflow-wrap: anywhere; }
+  .log-glossary { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--rule); font-size: 12px; color: var(--ink-3); line-height: 1.7; }
+  .log-glossary b { color: var(--ink-2); font-weight: 500; }
+  .log-more summary {
+    cursor: pointer; font-size: 13px; color: var(--ink-2);
+    padding: 10px 0 0; border-top: 1px solid var(--rule); margin-top: 11px;
+  }
+  .log-more summary:hover { color: var(--ink); }
+  .log-more[open] summary { padding-bottom: 6px; }
+
+  
+  .strip-box { position: relative; width: 100%; margin-bottom: 8px; }
+  .strip-box svg { display: block; width: 100%; }
+  .strip-box svg text { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .strip-box svg text.cjk { font-family: var(--sans); }
+  .strip-dot { cursor: pointer; }
+  .strip-note { font-size: 12.5px; color: var(--ink-3); margin-bottom: 14px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .filters .btn .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+  .table-wrap { width: 100%; overflow-x: auto; }
+  table.trend { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.trend th {
+    text-align: left; font-weight: 500; font-size: 12px; color: var(--ink-3);
+    padding: 7px 12px 8px 0; border-bottom: 1px solid var(--rule); white-space: nowrap;
+  }
+  table.trend th.r, table.trend td.r { text-align: right; }
+  table.trend td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--rule); white-space: nowrap; vertical-align: middle; }
+  table.trend tbody tr:last-child td { border-bottom: 0; }
+  table.trend tbody tr.hl td { background: rgba(240, 180, 60, 0.07); }
+  .sig { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; }
+  .sig i { width: 8px; height: 8px; border-radius: 50%; }
+  .t-sym { font-weight: 650; }
+  .t-name { font-size: 12px; color: var(--ink-3); }
+
+  
+  .tabs { display: flex; gap: 0; overflow-x: auto; border-bottom: 1px solid var(--rule); margin: -4px 0 14px; scrollbar-width: thin; }
+  .tab {
+    background: none; border: 0; border-bottom: 2px solid transparent;
+    color: var(--ink-2); padding: 7px 12px 8px; margin-bottom: -1px;
+    font: 500 12.5px/1.3 var(--sans); white-space: nowrap; cursor: pointer;
+  }
+  .tab:hover { color: var(--ink); }
+  .tab.active { color: var(--ink); border-bottom-color: var(--amber); }
+  .dec-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .steps { display: flex; flex-direction: column; gap: 14px; }
+  .step { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; }
+  .step-n {
+    width: 22px; height: 22px; border: 1px solid var(--rule-strong); border-radius: 50%;
+    display: grid; place-items: center; font-size: 12px; color: var(--ink-2);
+  }
+  .step-t { font-size: 13px; font-weight: 650; margin-bottom: 2px; }
+  .step-b { font-size: 13.5px; color: var(--ink-2); line-height: 1.7; max-width: 76ch; }
+  .raw { margin-top: 14px; }
+  .raw summary { cursor: pointer; font-size: 12.5px; color: var(--ink-3); }
+  .raw summary:hover { color: var(--ink-2); }
+  .raw div { margin-top: 8px; padding: 10px 12px; background: var(--pane-head); border-left: 2px solid var(--rule-strong); font-family: var(--mono); font-size: 12px; line-height: 1.6; color: var(--ink-2); }
+
+  .watch-item { padding: 11px 0; border-top: 1px solid var(--rule); }
+  .watch-item:first-child { border-top: 0; padding-top: 0; }
+  .watch-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 3px; }
+  .watch-meta { font-size: 12px; color: var(--ink-3); margin-bottom: 4px; }
+  .watch-text { font-size: 13px; color: var(--ink-2); line-height: 1.65; }
+  .empty { font-size: 13px; color: var(--ink-3); padding: 4px 0; }
+
+  
+  .guards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+  .guard { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; padding: 13px 0; border-top: 1px solid var(--rule); }
+  .guard:nth-child(-n+2) { border-top: 0; padding-top: 2px; }
+  .guard-id { font-size: 12px; color: var(--ink-3); padding-top: 2px; }
+  .guard-top { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .guard-title { font-size: 14px; font-weight: 650; }
+  .guard-on { font-size: 12px; color: var(--up); white-space: nowrap; }
+  .guard-metric { font-size: 12.5px; color: var(--amber); margin: 1px 0 4px; }
+  .guard-desc { font-size: 12.5px; color: var(--ink-2); line-height: 1.65; }
+
+  footer {
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px;
+    padding-top: 14px; border-top: 1px solid var(--rule);
+    font-size: 12px; color: var(--ink-3);
+  }
+  footer .disclaimer { color: var(--ink-2); font-weight: 500; }
+
+  
+  @container shell (max-width: 1040px) {
+    .tiles-2-1, .tiles-3-2 { grid-template-columns: minmax(0, 1fr); }
+    .scoreboard { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .score-cell:first-child { grid-column: 1 / -1; padding-right: 0; border-bottom: 1px solid var(--rule); }
+    .score-cell:nth-child(2) { padding-left: 0; border-left: 0; }
+    .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .fact:nth-child(3) { padding-left: 0; border-left: 0; }
+    .fact:nth-child(n+3) { border-top: 1px solid var(--rule); }
+  }
+  @container shell (max-width: 640px) {
+    .score-big { font-size: 46px; }
+    .score-mid, .verdict-num { font-size: 26px; padding-top: 6px; }
+    .score-cell { padding: 14px 0 16px; }
+    .score-cell + .score-cell { padding-left: 16px; }
+    .score-cell:nth-child(2) { padding-left: 0; }
+    .fact { padding-right: 10px; }
+    .fact + .fact { padding-left: 12px; }
+    .fact:nth-child(3) { padding-left: 0; }
+    .fact-val { font-size: 18px; }
+    .pane-head, .pane-body { padding-left: 14px; padding-right: 14px; }
+    .guards { grid-template-columns: minmax(0, 1fr); }
+    .guard:nth-child(2) { border-top: 1px solid var(--rule); padding-top: 13px; }
+    .log-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    .log-time { flex-direction: row; gap: 8px; align-items: baseline; }
+    table.trend .opt { display: none; }
+    table.trend td, table.trend th { padding-right: 10px; }
+    table.trend td.name-cell { white-space: normal; }
+  }
+  @media (max-width: 640px) {
+    .statusline { position: static; }
+    .shell { padding: 0 12px; }
+    .statusline-inner { padding: 8px 12px; gap: 6px 14px; }
+    .btn { min-height: 36px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="statusline">
+  <div class="statusline-inner">
+    <span class="live"><span class="live-dot" aria-hidden="true"></span>Live, real money</span>
+    <span class="status-item">Last cloud run <b class="num" id="st-cycle">—</b></span>
+    <span class="status-item">Prices as of <b class="num" id="st-bar">—</b> close</span>
+    <span class="status-item">Decision model <b class="num" id="st-model">—</b></span>
+    <span class="status-spacer"></span>
+    <button class="btn" id="btn-portrait" aria-pressed="false" onclick="togglePortrait()">Portrait view</button>
+    <a class="btn" href="eval.html">6-year backtest &amp; watch-list check</a>
+    <a class="btn" href="../index.html" lang="zh-CN" hreflang="zh-CN">中文</a>
+  </div>
+</div>
+
+<div class="shell">
+  <header class="masthead">
+    <h1>£1,500 Live AI Trading Sandbox</h1>
+    <span class="tag">AI stock picks × 200-day SMA</span>
+    <div class="sub" id="mast-sub">US stocks and London-listed ETFs, run automatically in the cloud</div>
+  </header>
+
+  <section class="scoreboard" id="scoreboard" aria-label="Net asset value versus the S&amp;P 500"></section>
+  <section class="facts" id="facts"></section>
+
+  <!-- Day log -->
+  <div class="tiles">
+    <section class="pane">
+      <div class="pane-head">
+        <div>
+          <div class="pane-title" id="log-title">Today's log</div>
+          <div class="pane-note" id="log-note"></div>
+        </div>
+      </div>
+      <div class="pane-body" id="log-list"></div>
+    </section>
+  </div>
+
+  <!-- Equity curve + positions -->
+  <div class="tiles tiles-2-1">
+    <section class="pane">
+      <div class="pane-head">
+        <div>
+          <div class="pane-title">Equity vs the S&amp;P 500</div>
+          <div class="pane-note" id="chart-note">Both lines start from the same capital; hover (or swipe on a phone) to inspect a day</div>
+        </div>
+        <div class="seg" role="group" aria-label="Y-axis unit">
+          <button class="btn active" id="btn-mode-pct" onclick="setChartMode('pct')">Return %</button>
+          <button class="btn" id="btn-mode-gbp" onclick="setChartMode('gbp')">Value £</button>
+        </div>
+      </div>
+      <div class="pane-body">
+        <div class="legend">
+          <span><i class="lg-line" style="background:var(--amber)"></i><span id="legend-model-label">AI sandbox</span></span>
+          <span><i class="lg-dash"></i>Same money held in VUAG.L (S&amp;P 500)</span>
+          <span><i class="lg-dot" style="background:var(--up)"></i>Buy</span>
+          <span><i class="lg-dot" style="background:var(--down)"></i>Sell</span>
+        </div>
+        <div class="chart-box" id="chart-box">
+          <svg id="equity-svg" role="img" aria-label="Equity curve of the AI sandbox and the S&amp;P 500"></svg>
+          <div class="tip" id="chart-tip"></div>
+        </div>
+        <div class="bt-note" id="bt-note"></div>
+      </div>
+    </section>
+
+    <section class="pane">
+      <div class="pane-head">
+        <div>
+          <div class="pane-title">Positions</div>
+          <div class="pane-note">Thin bar = share of the 40% per-stock cap this position uses</div>
+        </div>
+      </div>
+      <div class="pane-body">
+        <div class="alloc-bar" id="alloc-bar"></div>
+        <table class="pos-table">
+          <thead><tr><th>Ticker</th><th>Weight</th><th>Unrealised P&amp;L</th></tr></thead>
+          <tbody id="pos-body"></tbody>
+        </table>
+        <div class="pos-foot num" id="pos-foot"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Trend strip + table -->
+  <div class="tiles">
+    <section class="pane">
+      <div class="pane-head">
+        <div>
+          <div class="pane-title" id="trend-title">Distance from the 200-day SMA</div>
+          <div class="pane-note">Buy only more than 2% above the SMA; hold inside ±2%; below −2% the code sells everything and stops buying</div>
+        </div>
+      </div>
+      <div class="pane-body">
+        <div class="strip-box" id="strip-box"><svg id="strip-svg" role="img" aria-label="Each ticker's distance from its 200-day SMA"></svg></div>
+        <div class="strip-note" id="strip-note"></div>
+        <div class="filters" id="radar-filters" role="group" aria-label="Filter">
+          <button class="btn active" onclick="filterRadar('all', this)">All</button>
+          <button class="btn" onclick="filterRadar('buy_ok', this)"><i class="dot" style="background:var(--up)"></i>Buy zone</button>
+          <button class="btn" onclick="filterRadar('hold', this)"><i class="dot" style="background:var(--hold)"></i>Buffer</button>
+          <button class="btn" onclick="filterRadar('sell', this)"><i class="dot" style="background:var(--down)"></i>Below SMA</button>
+          <button class="btn" onclick="filterRadar('watch', this)"><i class="dot" style="background:var(--watch)"></i>Watching</button>
+          <button class="btn" onclick="filterRadar('held', this)"><i class="dot" style="background:var(--amber)"></i>Held</button>
+        </div>
+        <div class="table-wrap">
+          <table class="trend">
+            <thead>
+              <tr>
+                <th>Signal</th>
+                <th>Ticker</th>
+                <th class="r opt">Close</th>
+                <th class="r opt">200-day SMA</th>
+                <th class="r">Gap to SMA</th>
+                <th class="r opt">1D</th>
+                <th class="r opt">5D</th>
+                <th class="r opt">RSI(14)</th>
+                <th class="r opt">Quant score</th>
+                <th class="opt">Last 30 days</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="radar-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Decisions + watch -->
+  <div class="tiles tiles-3-2">
+    <section class="pane">
+      <div class="pane-head">
+        <div>
+          <div class="pane-title" id="cot-title">AI decision reasoning</div>
+          <div class="pane-note">Every decision runs three checks (news, quant indicators, position sizing). Shown here: the model's own English reasoning summary</div>
+        </div>
+      </div>
+      <div class="pane-body">
+        <div class="tabs" id="decision-tabs" role="tablist"></div>
+        <div id="decision-detail"></div>
+      </div>
+    </section>
+    <section class="pane">
+      <div class="pane-head">
+        <div>
+          <div class="pane-title">Below-SMA watch list (record only, no trades)</div>
+          <div class="pane-note" id="watch-note"></div>
+        </div>
+      </div>
+      <div class="pane-body" id="watch-list"></div>
+    </section>
+  </div>
+
+  <!-- Guardrails -->
+  <div class="tiles">
+    <section class="pane">
+      <div class="pane-head">
+        <div>
+          <div class="pane-title">Risk guardrails</div>
+          <div class="pane-note">The AI's output is treated as advice only; these hard limits are enforced in code</div>
+        </div>
+        <span class="chip chip-up" id="guard-count"></span>
+      </div>
+      <div class="pane-body"><div class="guards" id="guardrail-grid"></div></div>
+    </section>
+  </div>
+
+  <footer>
+    <span class="disclaimer">Personal AI engineering experiment. Not financial advice.</span>
+    <span id="footer-meta">Sanitised read-only snapshot: no keys or order IDs</span>
+  </footer>
+</div>
+
+<script>
+const DATA = {
+  "meta": {
+    "generated_utc": "2026-12-12 10:17 UTC",
+    "last_auto_cycle_utc": "2026-12-12T10:16:13Z",
+    "max_bar_date": "2026-12-11",
+    "market_source": "Yahoo Finance Live Cache + Backtest Archive",
+    "primary_model": "gemini-4-neon",
+    "han_scrubbed": 0
+  },
+  "portfolio": {
+    "initial_capital_gbp": 1500.0,
+    "total_nav_gbp": 1408.74,
+    "available_cash_gbp": 0.97,
+    "pending_buy_gbp": 0.0,
+    "pending_order_count": 0,
+    "cash_weight_pct": 0.1,
+    "holdings_mv_gbp": 1407.77,
+    "exposure_pct": 99.9,
+    "unrealized_pnl_gbp": -83.94,
+    "realized_pnl_gbp": -7.32,
+    "total_return_gbp": -91.26,
+    "total_return_pct": -6.08,
+    "bench_symbol": "VUAG.L",
+    "bench_value_gbp": 1436.29,
+    "bench_return_pct": -4.25,
+    "alpha_pct": -1.84,
+    "trade_count": 20,
+    "buy_count": 18,
+    "sell_count": 2,
+    "holdings": [
+      {
+        "ticker": "AAPL_US_EQ",
+        "symbol": "AAPL",
+        "name": "Apple",
+        "cost_gbp": 555.5,
+        "market_value_gbp": 537.5,
+        "unrealized_pnl_gbp": -18.0,
+        "unrealized_pnl_pct": -3.24,
+        "cap_used_pct": 92.6,
+        "weight_pct": 38.2
+      },
+      {
+        "ticker": "MSFT_US_EQ",
+        "symbol": "MSFT",
+        "name": "Microsoft",
+        "cost_gbp": 500.48,
+        "market_value_gbp": 440.4,
+        "unrealized_pnl_gbp": -60.08,
+        "unrealized_pnl_pct": -12.01,
+        "cap_used_pct": 83.4,
+        "weight_pct": 31.3
+      },
+      {
+        "ticker": "AMZN_US_EQ",
+        "symbol": "AMZN",
+        "name": "Amazon",
+        "cost_gbp": 300.55,
+        "market_value_gbp": 294.44,
+        "unrealized_pnl_gbp": -6.11,
+        "unrealized_pnl_pct": -2.03,
+        "cap_used_pct": 50.1,
+        "weight_pct": 20.9
+      },
+      {
+        "ticker": "VUAGl_EQ",
+        "symbol": "VUAG.L",
+        "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+        "cost_gbp": 100.11,
+        "market_value_gbp": 97.36,
+        "unrealized_pnl_gbp": -2.75,
+        "unrealized_pnl_pct": -2.75,
+        "cap_used_pct": 16.7,
+        "weight_pct": 6.9
+      },
+      {
+        "ticker": "FB_US_EQ",
+        "symbol": "META",
+        "name": "Meta Platforms",
+        "cost_gbp": 35.07,
+        "market_value_gbp": 38.07,
+        "unrealized_pnl_gbp": 3.0,
+        "unrealized_pnl_pct": 8.57,
+        "cap_used_pct": 5.8,
+        "weight_pct": 2.7
+      }
+    ],
+    "daily_curve": [
+      {
+        "date": "11-12 Open",
+        "full_date": "2026-11-12",
+        "is_anchor": true,
+        "nav_gbp": 1500.0,
+        "return_pct": 0.0,
+        "bench_gbp": 1500.0,
+        "bench_pct": 0.0,
+        "alpha_pct": 0.0,
+        "cash_gbp": 1500.0,
+        "exposure_pct": 0.0,
+        "events": []
+      },
+      {
+        "date": "11-12",
+        "full_date": "2026-11-12",
+        "is_anchor": false,
+        "nav_gbp": 1497.34,
+        "return_pct": -0.18,
+        "bench_gbp": 1500.0,
+        "bench_pct": 0.0,
+        "alpha_pct": -0.18,
+        "cash_gbp": 1190.06,
+        "exposure_pct": 20.5,
+        "events": [
+          {
+            "action": "BUY",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "amount_gbp": 20.11,
+            "capital_pct": 1.3,
+            "model": "Quant Rule Engine",
+            "summary": "Rule-based decision; the original note was recorded in Chinese only."
+          },
+          {
+            "action": "BUY",
+            "symbol": "AAPL",
+            "name": "Apple",
+            "amount_gbp": 149.9,
+            "capital_pct": 10.0,
+            "model": "gemini-4-argon",
+            "summary": "Decision by gemini-4-argon; the detailed rationale was recorded in Chinese only (see the Chinese page)."
+          },
+          {
+            "action": "BUY",
+            "symbol": "MSFT",
+            "name": "Microsoft",
+            "amount_gbp": 139.93,
+            "capital_pct": 9.3,
+            "model": "gemini-4-argon",
+            "summary": "Decision by gemini-4-argon; the detailed rationale was recorded in Chinese only (see the Chinese page)."
+          }
+        ]
+      },
+      {
+        "date": "11-13",
+        "full_date": "2026-11-13",
+        "is_anchor": false,
+        "nav_gbp": 1498.11,
+        "return_pct": -0.13,
+        "bench_gbp": 1482.8,
+        "bench_pct": -1.15,
+        "alpha_pct": 1.02,
+        "cash_gbp": 642.23,
+        "exposure_pct": 57.1,
+        "events": [
+          {
+            "action": "BUY",
+            "symbol": "AMZN",
+            "name": "Amazon",
+            "amount_gbp": 150.28,
+            "capital_pct": 10.0,
+            "model": "gemini-4-argon",
+            "summary": "Decision by gemini-4-argon; the detailed rationale was recorded in Chinese only (see the Chinese page)."
+          },
+          {
+            "action": "BUY",
+            "symbol": "AAPL",
+            "name": "Apple",
+            "amount_gbp": 150.2,
+            "capital_pct": 10.0,
+            "model": "gemini-3.1-pro-preview",
+            "summary": "Quant \u0026 Macro Portfolio Management: AAPL Buy Signal: Alright, here's the scenario: I'm acting as a quant and macro AI trader with a £1500 p..."
+          },
+          {
+            "action": "BUY",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "amount_gbp": 130.18,
+            "capital_pct": 8.7,
+            "model": "gemini-4-argon",
+            "summary": "Portfolio Review and Strategic Investment: my holdings right now are GOOGL, AAPL, MSFT, and AMZN, and I've got a bit of ca..."
+          },
+          {
+            "action": "BUY",
+            "symbol": "AAPL",
+            "name": "Apple",
+            "amount_gbp": 117.17,
+            "capital_pct": 7.8,
+            "model": "Quant Rule Engine",
+            "summary": "Rule-based decision; the original note was recorded in Chinese only."
+          }
+        ]
+      },
+      {
+        "date": "11-16",
+        "full_date": "2026-11-16",
+        "is_anchor": false,
+        "nav_gbp": 1483.91,
+        "return_pct": -1.07,
+        "bench_gbp": 1477.42,
+        "bench_pct": -1.51,
+        "alpha_pct": 0.43,
+        "cash_gbp": 788.01,
+        "exposure_pct": 46.9,
+        "events": [
+          {
+            "action": "SELL",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "amount_gbp": 145.78,
+            "capital_pct": 9.7,
+            "model": "Quant Rule Engine",
+            "summary": "Trend exit (code rule): the previous close of 295.77 was below the 200-day SMA (338.48). The whole position was sold (position return -2.9%); it can only be bought again after a close more than 2% above the SMA."
+          }
+        ]
+      },
+      {
+        "date": "11-17",
+        "full_date": "2026-11-17",
+        "is_anchor": false,
+        "nav_gbp": 1481.16,
+        "return_pct": -1.26,
+        "bench_gbp": 1442.74,
+        "bench_pct": -3.82,
+        "alpha_pct": 2.56,
+        "cash_gbp": 637.18,
+        "exposure_pct": 57.0,
+        "events": [
+          {
+            "action": "BUY",
+            "symbol": "VUAG.L",
+            "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+            "amount_gbp": 150.83,
+            "capital_pct": 10.1,
+            "model": "gemini-4-argon",
+            "summary": "Decision by gemini-4-argon; the detailed rationale was recorded in Chinese only (see the Chinese page)."
+          }
+        ]
+      },
+      {
+        "date": "11-18",
+        "full_date": "2026-11-18",
+        "is_anchor": false,
+        "nav_gbp": 1486.11,
+        "return_pct": -0.93,
+        "bench_gbp": 1448.12,
+        "bench_pct": -3.46,
+        "alpha_pct": 2.53,
+        "cash_gbp": 346.52,
+        "exposure_pct": 76.7,
+        "events": [
+          {
+            "action": "BUY",
+            "symbol": "VUAG.L",
+            "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+            "amount_gbp": 150.46,
+            "capital_pct": 10.0,
+            "model": "gemini-4-argon",
+            "summary": "Decision by gemini-4-argon; the detailed rationale was recorded in Chinese only (see the Chinese page)."
+          },
+          {
+            "action": "BUY",
+            "symbol": "MSFT",
+            "name": "Microsoft",
+            "amount_gbp": 140.2,
+            "capital_pct": 9.3,
+            "model": "gemini-4-argon",
+            "summary": "Decision by gemini-4-argon; the detailed rationale was recorded in Chinese only (see the Chinese page)."
+          }
+        ]
+      },
+      {
+        "date": "11-19",
+        "full_date": "2026-11-19",
+        "is_anchor": false,
+        "nav_gbp": 1475.37,
+        "return_pct": -1.64,
+        "bench_gbp": 1451.34,
+        "bench_pct": -3.24,
+        "alpha_pct": 1.6,
+        "cash_gbp": 346.52,
+        "exposure_pct": 76.5,
+        "events": []
+      },
+      {
+        "date": "11-20",
+        "full_date": "2026-11-20",
+        "is_anchor": false,
+        "nav_gbp": 1447.78,
+        "return_pct": -3.48,
+        "bench_gbp": 1403.23,
+        "bench_pct": -6.45,
+        "alpha_pct": 2.97,
+        "cash_gbp": 346.52,
+        "exposure_pct": 76.1,
+        "events": []
+      },
+      {
+        "date": "11-23",
+        "full_date": "2026-11-23",
+        "is_anchor": false,
+        "nav_gbp": 1471.13,
+        "return_pct": -1.92,
+        "bench_gbp": 1451.34,
+        "bench_pct": -3.24,
+        "alpha_pct": 1.32,
+        "cash_gbp": 246.37,
+        "exposure_pct": 83.3,
+        "events": [
+          {
+            "action": "BUY",
+            "symbol": "MSFT",
+            "name": "Microsoft",
+            "amount_gbp": 100.15,
+            "capital_pct": 6.7,
+            "model": "gemini-4-neon",
+            "summary": "My Analysis and Decision: Given the current market volatility – the highest since April 2025, according to the news – I need to be extra cautious. Institutional outflows ..."
+          }
+        ]
+      },
+      {
+        "date": "11-24",
+        "full_date": "2026-11-24",
+        "is_anchor": false,
+        "nav_gbp": 1475.95,
+        "return_pct": -1.6,
+        "bench_gbp": 1421.24,
+        "bench_pct": -5.25,
+        "alpha_pct": 3.65,
+        "cash_gbp": 246.37,
+        "exposure_pct": 83.3,
+        "events": []
+      },
+      {
+        "date": "11-25",
+        "full_date": "2026-11-25",
+        "is_anchor": false,
+        "nav_gbp": 1457.45,
+        "return_pct": -2.84,
+        "bench_gbp": 1393.82,
+        "bench_pct": -7.08,
+        "alpha_pct": 4.24,
+        "cash_gbp": 246.37,
+        "exposure_pct": 83.1,
+        "events": []
+      },
+      {
+        "date": "11-26",
+        "full_date": "2026-11-26",
+        "is_anchor": false,
+        "nav_gbp": 1466.17,
+        "return_pct": -2.26,
+        "bench_gbp": 1436.02,
+        "bench_pct": -4.27,
+        "alpha_pct": 2.01,
+        "cash_gbp": 544.85,
+        "exposure_pct": 62.8,
+        "events": [
+          {
+            "action": "SELL",
+            "symbol": "VUAG.L",
+            "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+            "amount_gbp": 298.48,
+            "capital_pct": 19.9,
+            "model": "Quant Rule Engine",
+            "summary": "Trend exit (code rule): the previous close of 103.7 was below the 200-day SMA (106.08), -2.24% away and beyond the ±2% buffer. The whole position was sold (position return -0.8%); it can only be bought again after a close more than 2% above the SMA."
+          }
+        ]
+      },
+      {
+        "date": "11-27",
+        "full_date": "2026-11-27",
+        "is_anchor": false,
+        "nav_gbp": 1477.99,
+        "return_pct": -1.47,
+        "bench_gbp": 1446.77,
+        "bench_pct": -3.55,
+        "alpha_pct": 2.08,
+        "cash_gbp": 424.65,
+        "exposure_pct": 71.3,
+        "events": [
+          {
+            "action": "BUY",
+            "symbol": "MSFT",
+            "name": "Microsoft",
+            "amount_gbp": 120.2,
+            "capital_pct": 8.0,
+            "model": "gemini-4-neon",
+            "summary": "Portfolio Analysis and Trade Decision: I have £1500 total capital with £544.85 available in cash, a £180 single trade cap, and a £600 single position limit. My current holdi..."
+          }
+        ]
+      },
+      {
+        "date": "11-30",
+        "full_date": "2026-11-30",
+        "is_anchor": false,
+        "nav_gbp": 1468.68,
+        "return_pct": -2.09,
+        "bench_gbp": 1466.13,
+        "bench_pct": -2.26,
+        "alpha_pct": 0.17,
+        "cash_gbp": 204.24,
+        "exposure_pct": 86.1,
+        "events": [
+          {
+            "action": "BUY",
+            "symbol": "AAPL",
+            "name": "Apple",
+            "amount_gbp": 120.22,
+            "capital_pct": 8.0,
+            "model": "gemini-4-neon",
+            "summary": "Market Analysis and Strategy: A Deep Dive: First, the sandbox state is clear: I'm working with a £1500 starting capital, now with £424.65 in c..."
+          },
+          {
+            "action": "BUY",
+            "symbol": "AMZN",
+            "name": "Amazon",
+            "amount_gbp": 100.19,
+            "capital_pct": 6.7,
+            "model": "gemini-4-neon",
+            "summary": "Portfolio Decision: Buy AMZN_US_EQ: My priority is disciplined capital allocation. I've got £1500 total, with £304.43 in available cash. My single trade cap is £180.00, and I'm mindful of ..."
+          }
+        ]
+      },
+      {
+        "date": "12-01",
+        "full_date": "2026-12-01",
+        "is_anchor": false,
+        "nav_gbp": 1462.25,
+        "return_pct": -2.52,
+        "bench_gbp": 1480.91,
+        "bench_pct": -1.27,
+        "alpha_pct": -1.24,
+        "cash_gbp": 54.05,
+        "exposure_pct": 96.3,
+        "events": [
+          {
+            "action": "BUY",
+            "symbol": "VUAG.L",
+            "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+            "amount_gbp": 100.11,
+            "capital_pct": 6.7,
+            "model": "gemini-4-neon",
+            "summary": "Portfolio Optimization Decision: I've got £1500 total, with £204.24 in cash. My single trade limit is £180, and I can't put more than £600 into a single stock. My current h..."
+          },
+          {
+            "action": "BUY",
+            "symbol": "AMZN",
+            "name": "Amazon",
+            "amount_gbp": 50.08,
+            "capital_pct": 3.3,
+            "model": "gemini-4-neon",
+            "summary": "Analysis and Action Plan: My primary goal here is to optimize the portfolio given the current market data and my constraints. Right now, I have £104.13 in cash and need to m..."
+          }
+        ]
+      },
+      {
+        "date": "12-02",
+        "full_date": "2026-12-02",
+        "is_anchor": false,
+        "nav_gbp": 1465.61,
+        "return_pct": -2.29,
+        "bench_gbp": 1481.72,
+        "bench_pct": -1.22,
+        "alpha_pct": -1.07,
+        "cash_gbp": 54.05,
+        "exposure_pct": 96.3,
+        "events": []
+      },
+      {
+        "date": "12-03",
+        "full_date": "2026-12-03",
+        "is_anchor": false,
+        "nav_gbp": 1445.28,
+        "return_pct": -3.65,
+        "bench_gbp": 1486.83,
+        "bench_pct": -0.88,
+        "alpha_pct": -2.77,
+        "cash_gbp": 18.98,
+        "exposure_pct": 98.7,
+        "events": [
+          {
+            "action": "BUY",
+            "symbol": "META",
+            "name": "Meta Platforms",
+            "amount_gbp": 35.07,
+            "capital_pct": 2.3,
+            "model": "gemini-4-hydrogen",
+            "summary": "Actionable Insight: Meta Platforms (FB_US_EQ) Buy Opportunity: With £54.05 in cash and a £1500 portfolio, I need to make a strategic move. Looking at my current holdings, AAPL, MSFT, and A..."
+          }
+        ]
+      },
+      {
+        "date": "12-04",
+        "full_date": "2026-12-04",
+        "is_anchor": false,
+        "nav_gbp": 1425.65,
+        "return_pct": -4.96,
+        "bench_gbp": 1467.74,
+        "bench_pct": -2.15,
+        "alpha_pct": -2.81,
+        "cash_gbp": 18.98,
+        "exposure_pct": 98.7,
+        "events": []
+      },
+      {
+        "date": "12-07",
+        "full_date": "2026-12-07",
+        "is_anchor": false,
+        "nav_gbp": 1438.56,
+        "return_pct": -4.1,
+        "bench_gbp": 1446.77,
+        "bench_pct": -3.55,
+        "alpha_pct": -0.55,
+        "cash_gbp": 0.97,
+        "exposure_pct": 99.9,
+        "events": [
+          {
+            "action": "BUY",
+            "symbol": "AAPL",
+            "name": "Apple",
+            "amount_gbp": 18.01,
+            "capital_pct": 1.2,
+            "model": "gemini-4-neon",
+            "summary": "Analysis and Decision: AAPL Buy: Total capital: £1500.00; available cash: £18.98; single stock li..."
+          }
+        ]
+      },
+      {
+        "date": "12-08",
+        "full_date": "2026-12-08",
+        "is_anchor": false,
+        "nav_gbp": 1467.83,
+        "return_pct": -2.14,
+        "bench_gbp": 1443.82,
+        "bench_pct": -3.75,
+        "alpha_pct": 1.6,
+        "cash_gbp": 0.97,
+        "exposure_pct": 99.9,
+        "events": []
+      },
+      {
+        "date": "12-09",
+        "full_date": "2026-12-09",
+        "is_anchor": false,
+        "nav_gbp": 1441.97,
+        "return_pct": -3.87,
+        "bench_gbp": 1449.73,
+        "bench_pct": -3.35,
+        "alpha_pct": -0.52,
+        "cash_gbp": 0.97,
+        "exposure_pct": 99.9,
+        "events": []
+      },
+      {
+        "date": "12-10",
+        "full_date": "2026-12-10",
+        "is_anchor": false,
+        "nav_gbp": 1395.43,
+        "return_pct": -6.97,
+        "bench_gbp": 1435.48,
+        "bench_pct": -4.3,
+        "alpha_pct": -2.67,
+        "cash_gbp": 0.97,
+        "exposure_pct": 99.9,
+        "events": []
+      },
+      {
+        "date": "12-11",
+        "full_date": "2026-12-11",
+        "is_anchor": false,
+        "nav_gbp": 1408.74,
+        "return_pct": -6.08,
+        "bench_gbp": 1436.29,
+        "bench_pct": -4.25,
+        "alpha_pct": -1.84,
+        "cash_gbp": 0.97,
+        "exposure_pct": 99.9,
+        "events": []
+      }
+    ],
+    "trades": [
+      {
+        "kind": "TRADE",
+        "date": "2026-12-07",
+        "timestamp": "2026-12-07 20:08 UTC",
+        "action": "BUY",
+        "ticker": "AAPL_US_EQ",
+        "symbol": "AAPL",
+        "name": "Apple",
+        "amount_gbp": 18.01,
+        "capital_pct": 1.2,
+        "fill_price": 348.35,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-neon",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "Analysis and Decision: AAPL Buy Okay, here's the breakdown of my thinking: First, I meticulously reviewed the account's constraints and current status. Total capital: £1500.00; available cash: £18.98; single stock li...",
+        "plain_summary": "Analysis and Decision: AAPL Buy: Total capital: £1500.00; available cash: £18.98; single stock li..."
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-12-03",
+        "timestamp": "2026-12-03 16:31 UTC",
+        "action": "BUY",
+        "ticker": "FB_US_EQ",
+        "symbol": "META",
+        "name": "Meta Platforms",
+        "amount_gbp": 35.07,
+        "capital_pct": 2.3,
+        "fill_price": 635.0,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-hydrogen",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "Actionable Insight: Meta Platforms (FB_US_EQ) Buy Opportunity Okay, let's break this down. With £54.05 in cash and a £1500 portfolio, I need to make a strategic move. Looking at my current holdings, AAPL, MSFT, and A...",
+        "plain_summary": "Actionable Insight: Meta Platforms (FB_US_EQ) Buy Opportunity: With £54.05 in cash and a £1500 portfolio, I need to make a strategic move. Looking at my current holdings, AAPL, MSFT, and A..."
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-12-01",
+        "timestamp": "2026-12-01 20:08 UTC",
+        "action": "BUY",
+        "ticker": "AMZN_US_EQ",
+        "symbol": "AMZN",
+        "name": "Amazon",
+        "amount_gbp": 50.08,
+        "capital_pct": 3.3,
+        "fill_price": 260.34,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-neon",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "Analysis and Action Plan Okay, let's break this down systematically. My primary goal here is to optimize the portfolio given the current market data and my constraints. Right now, I have £104.13 in cash and need to m...",
+        "plain_summary": "Analysis and Action Plan: My primary goal here is to optimize the portfolio given the current market data and my constraints. Right now, I have £104.13 in cash and need to m..."
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-12-01",
+        "timestamp": "2026-12-01 15:08 UTC",
+        "action": "BUY",
+        "ticker": "VUAGl_EQ",
+        "symbol": "VUAG.L",
+        "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+        "amount_gbp": 100.11,
+        "capital_pct": 6.7,
+        "fill_price": 109.88,
+        "currency": "GBP",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-neon",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "Portfolio Optimization Decision Okay, here's my assessment of the situation. I've got £1500 total, with £204.24 in cash. My single trade limit is £180, and I can't put more than £600 into a single stock. My current h...",
+        "plain_summary": "Portfolio Optimization Decision: I've got £1500 total, with £204.24 in cash. My single trade limit is £180, and I can't put more than £600 into a single stock. My current h..."
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-30",
+        "timestamp": "2026-11-30 16:08 UTC",
+        "action": "BUY",
+        "ticker": "AMZN_US_EQ",
+        "symbol": "AMZN",
+        "name": "Amazon",
+        "amount_gbp": 100.19,
+        "capital_pct": 6.7,
+        "fill_price": 256.93,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-neon",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "Portfolio Decision: Buy AMZN_US_EQ Okay, let's break this down. My priority is disciplined capital allocation. I've got £1500 total, with £304.43 in available cash. My single trade cap is £180.00, and I'm mindful of ...",
+        "plain_summary": "Portfolio Decision: Buy AMZN_US_EQ: My priority is disciplined capital allocation. I've got £1500 total, with £304.43 in available cash. My single trade cap is £180.00, and I'm mindful of ..."
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-30",
+        "timestamp": "2026-11-30 15:08 UTC",
+        "action": "BUY",
+        "ticker": "AAPL_US_EQ",
+        "symbol": "AAPL",
+        "name": "Apple",
+        "amount_gbp": 120.22,
+        "capital_pct": 8.0,
+        "fill_price": 357.08,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-neon",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "Market Analysis and Strategy: A Deep Dive Okay, let's break down this market situation step-by-step, as I always do. First, the sandbox state is clear: I'm working with a £1500 starting capital, now with £424.65 in c...",
+        "plain_summary": "Market Analysis and Strategy: A Deep Dive: First, the sandbox state is clear: I'm working with a £1500 starting capital, now with £424.65 in c..."
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-27",
+        "timestamp": "2026-11-27 15:07 UTC",
+        "action": "BUY",
+        "ticker": "MSFT_US_EQ",
+        "symbol": "MSFT",
+        "name": "Microsoft",
+        "amount_gbp": 120.2,
+        "capital_pct": 8.0,
+        "fill_price": 490.91,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-neon",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "Portfolio Analysis and Trade Decision Okay, let's break this down systematically. I have £1500 total capital with £544.85 available in cash, a £180 single trade cap, and a £600 single position limit. My current holdi...",
+        "plain_summary": "Portfolio Analysis and Trade Decision: I have £1500 total capital with £544.85 available in cash, a £180 single trade cap, and a £600 single position limit. My current holdi..."
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-26",
+        "timestamp": "2026-11-26 15:07 UTC",
+        "action": "SELL",
+        "ticker": "VUAGl_EQ",
+        "symbol": "VUAG.L",
+        "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+        "amount_gbp": 298.48,
+        "capital_pct": 19.9,
+        "fill_price": 106.82,
+        "currency": "GBP",
+        "realized_pnl_gbp": -2.81,
+        "realized_pnl_pct": -0.93,
+        "model": "Quant Rule Engine",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "",
+        "plain_summary": "Trend exit (code rule): the previous close of 103.7 was below the 200-day SMA (106.08), -2.24% away and beyond the ±2% buffer. The whole position was sold (position return -0.8%); it can only be bought again after a close more than 2% above the SMA."
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-23",
+        "timestamp": "2026-11-23 15:08 UTC",
+        "action": "BUY",
+        "ticker": "MSFT_US_EQ",
+        "symbol": "MSFT",
+        "name": "Microsoft",
+        "amount_gbp": 100.15,
+        "capital_pct": 6.7,
+        "fill_price": 505.19,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-neon",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "My Analysis and Decision Alright, let's break this down systematically. Given the current market volatility – the highest since April 2025, according to the news – I need to be extra cautious. Institutional outflows ...",
+        "plain_summary": "My Analysis and Decision: Given the current market volatility – the highest since April 2025, according to the news – I need to be extra cautious. Institutional outflows ..."
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-18",
+        "timestamp": "2026-11-18 20:07 UTC",
+        "action": "BUY",
+        "ticker": "MSFT_US_EQ",
+        "symbol": "MSFT",
+        "name": "Microsoft",
+        "amount_gbp": 140.2,
+        "capital_pct": 9.3,
+        "fill_price": 508.25,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-argon",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "",
+        "plain_summary": "Decision by gemini-4-argon; the detailed rationale was recorded in Chinese only (see the Chinese page)."
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-18",
+        "timestamp": "2026-11-18 15:07 UTC",
+        "action": "BUY",
+        "ticker": "VUAGl_EQ",
+        "symbol": "VUAG.L",
+        "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+        "amount_gbp": 150.46,
+        "capital_pct": 10.0,
+        "fill_price": 108.06,
+        "currency": "GBP",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-argon",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "",
+        "plain_summary": "Decision by gemini-4-argon; the detailed rationale was recorded in Chinese only (see the Chinese page)."
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-17",
+        "timestamp": "2026-11-17 16:08 UTC",
+        "action": "BUY",
+        "ticker": "VUAGl_EQ",
+        "symbol": "VUAG.L",
+        "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+        "amount_gbp": 150.83,
+        "capital_pct": 10.1,
+        "fill_price": 107.6,
+        "currency": "GBP",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-argon",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "",
+        "plain_summary": "Decision by gemini-4-argon; the detailed rationale was recorded in Chinese only (see the Chinese page)."
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-16",
+        "timestamp": "2026-11-16 15:07 UTC",
+        "action": "SELL",
+        "ticker": "GOOGL_US_EQ",
+        "symbol": "GOOGL",
+        "name": "Alphabet (Google)",
+        "amount_gbp": 145.78,
+        "capital_pct": 9.7,
+        "fill_price": 286.84,
+        "currency": "USD",
+        "realized_pnl_gbp": -4.51,
+        "realized_pnl_pct": -3.0,
+        "model": "Quant Rule Engine",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "",
+        "plain_summary": "Trend exit (code rule): the previous close of 295.77 was below the 200-day SMA (338.48). The whole position was sold (position return -2.9%); it can only be bought again after a close more than 2% above the SMA."
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-13",
+        "timestamp": "2026-11-13 20:44 UTC",
+        "action": "BUY",
+        "ticker": "AAPL_US_EQ",
+        "symbol": "AAPL",
+        "name": "Apple",
+        "amount_gbp": 117.17,
+        "capital_pct": 7.8,
+        "fill_price": 356.01,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "Quant Rule Engine",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "",
+        "plain_summary": "Rule-based decision; the original note was recorded in Chinese only."
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-13",
+        "timestamp": "2026-11-13 19:07 UTC",
+        "action": "BUY",
+        "ticker": "GOOGL_US_EQ",
+        "symbol": "GOOGL",
+        "name": "Alphabet (Google)",
+        "amount_gbp": 130.18,
+        "capital_pct": 8.7,
+        "fill_price": 295.39,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-argon",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "Portfolio Review and Strategic Investment Okay, time to assess the current portfolio and see where the market's leading me. Let's see... my holdings right now are GOOGL, AAPL, MSFT, and AMZN, and I've got a bit of ca...",
+        "plain_summary": "Portfolio Review and Strategic Investment: my holdings right now are GOOGL, AAPL, MSFT, and AMZN, and I've got a bit of ca..."
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-13",
+        "timestamp": "2026-11-13 18:12 UTC",
+        "action": "BUY",
+        "ticker": "AAPL_US_EQ",
+        "symbol": "AAPL",
+        "name": "Apple",
+        "amount_gbp": 150.2,
+        "capital_pct": 10.0,
+        "fill_price": 357.56,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-3.1-pro-preview",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "Quant \u0026 Macro Portfolio Management: AAPL Buy Signal — Alright, here's the scenario: I'm acting as a quant and macro AI trader with a £1500 p...",
+        "plain_summary": "Quant \u0026 Macro Portfolio Management: AAPL Buy Signal: Alright, here's the scenario: I'm acting as a quant and macro AI trader with a £1500 p..."
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-13",
+        "timestamp": "2026-11-13 16:27 UTC",
+        "action": "BUY",
+        "ticker": "AMZN_US_EQ",
+        "symbol": "AMZN",
+        "name": "Amazon",
+        "amount_gbp": 150.28,
+        "capital_pct": 10.0,
+        "fill_price": 265.01,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-argon",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "",
+        "plain_summary": "Decision by gemini-4-argon; the detailed rationale was recorded in Chinese only (see the Chinese page)."
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-12",
+        "timestamp": "2026-11-12 18:33 UTC",
+        "action": "BUY",
+        "ticker": "MSFT_US_EQ",
+        "symbol": "MSFT",
+        "name": "Microsoft",
+        "amount_gbp": 139.93,
+        "capital_pct": 9.3,
+        "fill_price": 525.82,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-argon",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "",
+        "plain_summary": "Decision by gemini-4-argon; the detailed rationale was recorded in Chinese only (see the Chinese page)."
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-12",
+        "timestamp": "2026-11-12 17:22 UTC",
+        "action": "BUY",
+        "ticker": "AAPL_US_EQ",
+        "symbol": "AAPL",
+        "name": "Apple",
+        "amount_gbp": 149.9,
+        "capital_pct": 10.0,
+        "fill_price": 356.43,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "gemini-4-argon",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "",
+        "plain_summary": "Decision by gemini-4-argon; the detailed rationale was recorded in Chinese only (see the Chinese page)."
+      },
+      {
+        "kind": "TRADE",
+        "date": "2026-11-12",
+        "timestamp": "2026-11-12 14:31 UTC",
+        "action": "BUY",
+        "ticker": "GOOGL_US_EQ",
+        "symbol": "GOOGL",
+        "name": "Alphabet (Google)",
+        "amount_gbp": 20.11,
+        "capital_pct": 1.3,
+        "fill_price": 295.61,
+        "currency": "USD",
+        "realized_pnl_gbp": null,
+        "model": "Quant Rule Engine",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "",
+        "plain_summary": "Rule-based decision; the original note was recorded in Chinese only."
+      }
+    ]
+  },
+  "radar": [
+    {
+      "ticker": "ISFl_EQ",
+      "symbol": "ISF.L",
+      "name": "iShares Core FTSE 100 (ISF)",
+      "currency": "GBX",
+      "last_date": "2026-12-11",
+      "price": 1054.4,
+      "price_gbp": 10.544,
+      "sma20": 1047.51,
+      "sma200": 1033.39,
+      "gap_pct": 2.03,
+      "rsi14": 67.8,
+      "chg_1d_pct": -0.77,
+      "chg_5d_pct": -1.68,
+      "quant_score": 14.0,
+      "zone": "buy_ok",
+      "zone_label": "BUY ZONE",
+      "is_held": false,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        58.8,
+        39.3,
+        68.8,
+        65.3,
+        46.1,
+        65.9,
+        59.1,
+        71.8,
+        79.2,
+        86.0,
+        83.8,
+        52.9,
+        30.8,
+        16.2,
+        0.0,
+        21.8,
+        18.2,
+        11.7,
+        43.5,
+        55.5,
+        54.9,
+        70.5,
+        90.3,
+        91.6,
+        100.0,
+        99.7,
+        95.8,
+        100.0,
+        84.1,
+        70.8
+      ]
+    },
+    {
+      "ticker": "AAPL_US_EQ",
+      "symbol": "AAPL",
+      "name": "Apple",
+      "currency": "USD",
+      "last_date": "2026-12-11",
+      "price": 338.65,
+      "price_gbp": 262.3623,
+      "sma20": 350.36,
+      "sma200": 308.96,
+      "gap_pct": 9.61,
+      "rsi14": 46.3,
+      "chg_1d_pct": -0.81,
+      "chg_5d_pct": -2.09,
+      "quant_score": 11.6,
+      "zone": "buy_ok",
+      "zone_label": "BUY ZONE",
+      "is_held": true,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        47.8,
+        24.1,
+        0.0,
+        66.1,
+        46.1,
+        39.3,
+        70.5,
+        62.3,
+        89.1,
+        86.3,
+        91.5,
+        78.4,
+        75.1,
+        77.1,
+        65.0,
+        40.0,
+        64.5,
+        83.2,
+        88.9,
+        100.0,
+        83.0,
+        72.4,
+        71.5,
+        56.1,
+        52.4,
+        65.9,
+        83.1,
+        76.5,
+        35.8,
+        25.3
+      ]
+    },
+    {
+      "ticker": "FB_US_EQ",
+      "symbol": "META",
+      "name": "Meta Platforms",
+      "currency": "USD",
+      "last_date": "2026-12-11",
+      "price": 687.34,
+      "price_gbp": 532.503,
+      "sma20": 628.33,
+      "sma200": 627.43,
+      "gap_pct": 9.55,
+      "rsi14": 80.2,
+      "chg_1d_pct": 5.85,
+      "chg_5d_pct": 9.85,
+      "quant_score": -17.0,
+      "zone": "buy_ok",
+      "zone_label": "BUY ZONE",
+      "is_held": true,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        42.8,
+        36.3,
+        47.6,
+        54.7,
+        35.0,
+        39.0,
+        63.7,
+        63.7,
+        53.7,
+        49.6,
+        63.9,
+        51.8,
+        45.9,
+        43.9,
+        28.0,
+        0.0,
+        29.1,
+        22.9,
+        38.8,
+        53.8,
+        57.4,
+        68.9,
+        67.6,
+        52.7,
+        51.3,
+        71.0,
+        78.9,
+        71.4,
+        70.0,
+        100.0
+      ]
+    },
+    {
+      "ticker": "MSFT_US_EQ",
+      "symbol": "MSFT",
+      "name": "Microsoft",
+      "currency": "USD",
+      "last_date": "2026-12-11",
+      "price": 439.91,
+      "price_gbp": 340.8115,
+      "sma20": 482.09,
+      "sma200": 448.63,
+      "gap_pct": -1.94,
+      "rsi14": 32.8,
+      "chg_1d_pct": -0.38,
+      "chg_5d_pct": -2.24,
+      "quant_score": 31.8,
+      "zone": "hold",
+      "zone_label": "HOLD BUFFER",
+      "is_held": true,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        70.8,
+        58.0,
+        70.0,
+        100.0,
+        82.9,
+        78.3,
+        90.8,
+        80.5,
+        70.1,
+        71.7,
+        72.5,
+        67.4,
+        57.2,
+        59.0,
+        50.4,
+        38.5,
+        45.4,
+        48.5,
+        43.2,
+        45.7,
+        40.8,
+        30.7,
+        31.6,
+        23.5,
+        8.7,
+        16.1,
+        31.9,
+        15.5,
+        1.5,
+        0.0
+      ]
+    },
+    {
+      "ticker": "VEURl_EQ",
+      "symbol": "VEUR.L",
+      "name": "Vanguard FTSE Developed Europe (VEUR)",
+      "currency": "GBP",
+      "last_date": "2026-12-11",
+      "price": 41.65,
+      "price_gbp": 41.65,
+      "sma20": 41.81,
+      "sma200": 41.93,
+      "gap_pct": -0.67,
+      "rsi14": 53.7,
+      "chg_1d_pct": -0.49,
+      "chg_5d_pct": -1.91,
+      "quant_score": 16.0,
+      "zone": "hold",
+      "zone_label": "HOLD BUFFER",
+      "is_held": false,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        58.1,
+        45.4,
+        76.9,
+        67.7,
+        53.3,
+        79.4,
+        86.2,
+        95.6,
+        100.0,
+        98.1,
+        93.1,
+        58.3,
+        42.1,
+        35.0,
+        0.0,
+        33.8,
+        20.0,
+        3.1,
+        33.2,
+        46.9,
+        46.2,
+        60.5,
+        77.3,
+        79.8,
+        78.7,
+        79.6,
+        73.3,
+        77.5,
+        53.5,
+        45.0
+      ]
+    },
+    {
+      "ticker": "VUAGl_EQ",
+      "symbol": "VUAG.L",
+      "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+      "currency": "GBP",
+      "last_date": "2026-12-11",
+      "price": 106.86,
+      "price_gbp": 106.86,
+      "sma20": 107.76,
+      "sma200": 106.72,
+      "gap_pct": 0.13,
+      "rsi14": 46.5,
+      "chg_1d_pct": 0.06,
+      "chg_5d_pct": -2.14,
+      "quant_score": 11.3,
+      "zone": "hold",
+      "zone_label": "HOLD BUFFER",
+      "is_held": true,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        81.0,
+        69.6,
+        84.6,
+        48.4,
+        50.1,
+        61.3,
+        67.6,
+        90.9,
+        100.0,
+        83.8,
+        78.7,
+        46.1,
+        51.1,
+        54.2,
+        8.9,
+        54.2,
+        25.8,
+        0.0,
+        39.7,
+        49.9,
+        68.1,
+        82.0,
+        82.8,
+        87.6,
+        69.6,
+        49.9,
+        47.1,
+        52.7,
+        39.2,
+        40.0
+      ]
+    },
+    {
+      "ticker": "AMZN_US_EQ",
+      "symbol": "AMZN",
+      "name": "Amazon",
+      "currency": "USD",
+      "last_date": "2026-12-11",
+      "price": 252.39,
+      "price_gbp": 195.5341,
+      "sma20": 256.6,
+      "sma200": 248.63,
+      "gap_pct": 1.51,
+      "rsi14": 54.5,
+      "chg_1d_pct": 1.0,
+      "chg_5d_pct": -0.84,
+      "quant_score": 10.0,
+      "zone": "hold",
+      "zone_label": "HOLD BUFFER",
+      "is_held": true,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        0.0,
+        17.3,
+        33.9,
+        84.1,
+        65.1,
+        62.1,
+        87.1,
+        100.0,
+        84.6,
+        88.8,
+        86.2,
+        57.0,
+        57.5,
+        89.7,
+        55.8,
+        21.2,
+        49.3,
+        39.1,
+        13.4,
+        45.1,
+        60.3,
+        72.5,
+        72.5,
+        60.4,
+        46.4,
+        48.9,
+        62.5,
+        56.4,
+        31.3,
+        39.4
+      ]
+    },
+    {
+      "ticker": "IGLTl_EQ",
+      "symbol": "IGLT.L",
+      "name": "iShares Core UK Gilts (IGLT)",
+      "currency": "GBP",
+      "last_date": "2026-12-11",
+      "price": 9.615,
+      "price_gbp": 9.615,
+      "sma20": 9.52,
+      "sma200": 9.65,
+      "gap_pct": -0.41,
+      "rsi14": 73.2,
+      "chg_1d_pct": 0.58,
+      "chg_5d_pct": 1.0,
+      "quant_score": -17.0,
+      "zone": "hold",
+      "zone_label": "HOLD BUFFER",
+      "is_held": false,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        86.1,
+        75.9,
+        95.6,
+        98.5,
+        92.7,
+        100.0,
+        84.7,
+        81.8,
+        70.8,
+        62.0,
+        59.1,
+        53.3,
+        69.3,
+        0.0,
+        19.0,
+        24.8,
+        27.7,
+        35.0,
+        35.0,
+        29.2,
+        31.4,
+        17.5,
+        21.9,
+        19.7,
+        35.0,
+        40.9,
+        46.7,
+        46.7,
+        46.7,
+        62.8
+      ]
+    },
+    {
+      "ticker": "SGLNl_EQ",
+      "symbol": "SGLN.L",
+      "name": "iShares Physical Gold (SGLN)",
+      "currency": "GBX",
+      "last_date": "2026-12-11",
+      "price": 5571.0,
+      "price_gbp": 55.71,
+      "sma20": 5476.15,
+      "sma200": 6260.74,
+      "gap_pct": -11.02,
+      "rsi14": 55.1,
+      "chg_1d_pct": -0.48,
+      "chg_5d_pct": -0.51,
+      "quant_score": 18.0,
+      "zone": "sell",
+      "zone_label": "BELOW SMA200",
+      "is_held": false,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        74.0,
+        67.0,
+        85.1,
+        96.4,
+        92.5,
+        100.0,
+        88.3,
+        86.6,
+        65.6,
+        69.4,
+        65.9,
+        66.5,
+        47.1,
+        39.7,
+        14.9,
+        41.9,
+        18.1,
+        0.0,
+        19.3,
+        29.5,
+        33.9,
+        29.8,
+        36.9,
+        57.9,
+        57.3,
+        58.6,
+        60.8,
+        60.6,
+        57.2,
+        53.9
+      ]
+    },
+    {
+      "ticker": "GOOGL_US_EQ",
+      "symbol": "GOOGL",
+      "name": "Alphabet (Google)",
+      "currency": "USD",
+      "last_date": "2026-12-11",
+      "price": 268.85,
+      "price_gbp": 208.2862,
+      "sma20": 282.44,
+      "sma200": 335.03,
+      "gap_pct": -19.75,
+      "rsi14": 52.0,
+      "chg_1d_pct": -1.15,
+      "chg_5d_pct": -5.8,
+      "quant_score": 16.0,
+      "zone": "sell",
+      "zone_label": "BELOW SMA200",
+      "is_held": false,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        41.9,
+        39.5,
+        42.5,
+        68.1,
+        49.8,
+        56.2,
+        65.9,
+        63.7,
+        81.2,
+        96.3,
+        87.9,
+        53.1,
+        43.0,
+        49.4,
+        21.2,
+        0.0,
+        48.5,
+        39.7,
+        22.5,
+        27.9,
+        86.1,
+        100.0,
+        75.9,
+        76.2,
+        57.9,
+        64.7,
+        55.5,
+        49.7,
+        19.3,
+        10.3
+      ]
+    },
+    {
+      "ticker": "TSM_US_EQ",
+      "symbol": "TSM",
+      "name": "TSMC",
+      "currency": "USD",
+      "last_date": "2026-12-11",
+      "price": 330.97,
+      "price_gbp": 256.4124,
+      "sma20": 354.88,
+      "sma200": 402.46,
+      "gap_pct": -17.76,
+      "rsi14": 53.4,
+      "chg_1d_pct": 2.07,
+      "chg_5d_pct": -7.66,
+      "quant_score": 10.0,
+      "zone": "sell",
+      "zone_label": "BELOW SMA200",
+      "is_held": false,
+      "watch_score": 6,
+      "watch_reason": "AI watch score 6/10. 17.8% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade.",
+      "sparkline": [
+        92.4,
+        84.4,
+        91.0,
+        81.4,
+        36.3,
+        59.9,
+        73.9,
+        82.2,
+        100.0,
+        91.7,
+        84.6,
+        57.8,
+        43.3,
+        46.4,
+        35.3,
+        0.0,
+        47.4,
+        32.2,
+        25.0,
+        36.6,
+        49.3,
+        63.0,
+        54.8,
+        60.6,
+        41.9,
+        23.3,
+        20.0,
+        24.0,
+        5.9,
+        13.0
+      ]
+    },
+    {
+      "ticker": "NVDA_US_EQ",
+      "symbol": "NVDA",
+      "name": "NVIDIA",
+      "currency": "USD",
+      "last_date": "2026-12-11",
+      "price": 127.53,
+      "price_gbp": 98.8013,
+      "sma20": 145.71,
+      "sma200": 200.23,
+      "gap_pct": -36.31,
+      "rsi14": 51.0,
+      "chg_1d_pct": 1.56,
+      "chg_5d_pct": -8.13,
+      "quant_score": 10.0,
+      "zone": "sell",
+      "zone_label": "BELOW SMA200",
+      "is_held": false,
+      "watch_score": null,
+      "watch_reason": null,
+      "sparkline": [
+        97.5,
+        94.3,
+        100.0,
+        91.9,
+        69.1,
+        75.3,
+        65.5,
+        53.4,
+        59.4,
+        50.1,
+        46.0,
+        37.7,
+        36.9,
+        31.3,
+        25.2,
+        0.0,
+        48.7,
+        36.8,
+        29.3,
+        30.8,
+        33.3,
+        38.4,
+        32.3,
+        30.9,
+        16.4,
+        6.6,
+        5.3,
+        9.0,
+        0.0,
+        2.5
+      ]
+    }
+  ],
+  "journal": {
+    "watch_sessions": [
+      {
+        "timestamp": "2026-11-16 15:07:47 UTC",
+        "date": "2026-11-16",
+        "items": [
+          {
+            "date": "2026-11-16",
+            "ticker": "GOOGL_US_EQ",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "score": 6,
+            "price": 286.975,
+            "currency": "USD",
+            "sma200": 338.48,
+            "gap_pct": -15.22,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 32.5 — near oversold. 15.2% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-16",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 6,
+            "price": 375.14,
+            "currency": "USD",
+            "sma200": 403.05,
+            "gap_pct": -6.93,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 34.6 — near oversold. 6.9% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-16",
+            "ticker": "NVDA_US_EQ",
+            "symbol": "NVDA",
+            "name": "NVIDIA",
+            "score": 4,
+            "price": 158.87,
+            "currency": "USD",
+            "sma200": 204.19,
+            "gap_pct": -22.2,
+            "reason": "AI watch score 4/10. Cited: RSI(14) 16.5 — oversold. 22.2% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-17 15:08:09 UTC",
+        "date": "2026-11-17",
+        "items": [
+          {
+            "date": "2026-11-17",
+            "ticker": "NVDA_US_EQ",
+            "symbol": "NVDA",
+            "name": "NVIDIA",
+            "score": 7,
+            "price": 154.21,
+            "currency": "USD",
+            "sma200": 204.02,
+            "gap_pct": -24.41,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 16.1 — oversold. 24.4% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-17",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 6,
+            "price": 364.025,
+            "currency": "USD",
+            "sma200": 403.27,
+            "gap_pct": -9.73,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 31.9 — near oversold, quant score 27.2. 9.7% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-17",
+            "ticker": "GOOGL_US_EQ",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "score": 6,
+            "price": 282.51,
+            "currency": "USD",
+            "sma200": 338.21,
+            "gap_pct": -16.47,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 27.9 — oversold. 16.5% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-17 17:07:56 UTC",
+        "date": "2026-11-17",
+        "items": [
+          {
+            "date": "2026-11-17",
+            "ticker": "META_US_EQ",
+            "symbol": "META",
+            "name": "META_US_EQ",
+            "score": 6,
+            "price": 618.66,
+            "currency": "USD",
+            "sma200": 630.32,
+            "gap_pct": -1.85,
+            "reason": "AI watch score 6/10. 1.9% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-18 15:07:35 UTC",
+        "date": "2026-11-18",
+        "items": [
+          {
+            "date": "2026-11-18",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 7,
+            "price": 363.02,
+            "currency": "USD",
+            "sma200": 403.36,
+            "gap_pct": -10.0,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 33.5 — near oversold, 5-day move +12.18%. 10.0% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-18",
+            "ticker": "NVDA_US_EQ",
+            "symbol": "NVDA",
+            "name": "NVIDIA",
+            "score": 6,
+            "price": 155.08,
+            "currency": "USD",
+            "sma200": 203.87,
+            "gap_pct": -23.93,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 16.6 — oversold. 23.9% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-18",
+            "ticker": "META_US_EQ",
+            "symbol": "META",
+            "name": "META_US_EQ",
+            "score": 6,
+            "price": 619.28,
+            "currency": "USD",
+            "sma200": 629.88,
+            "gap_pct": -1.68,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 48.4. 1.7% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-19 15:07:27 UTC",
+        "date": "2026-11-19",
+        "items": [
+          {
+            "date": "2026-11-19",
+            "ticker": "NVDA_US_EQ",
+            "symbol": "NVDA",
+            "name": "NVIDIA",
+            "score": 7,
+            "price": 155.93,
+            "currency": "USD",
+            "sma200": 203.72,
+            "gap_pct": -23.46,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 22.2 — oversold. 23.5% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-19",
+            "ticker": "META_US_EQ",
+            "symbol": "META",
+            "name": "META_US_EQ",
+            "score": 6,
+            "price": 625.58,
+            "currency": "USD",
+            "sma200": 629.5,
+            "gap_pct": -0.62,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 53.2, back above its 5-day average. 0.6% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-19 17:07:32 UTC",
+        "date": "2026-11-19",
+        "items": [
+          {
+            "date": "2026-11-19",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 5,
+            "price": 352.225,
+            "currency": "USD",
+            "sma200": 403.49,
+            "gap_pct": -12.71,
+            "reason": "AI watch score 5/10. Cited: RSI(14) 36, quant score 21. 12.7% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-20 15:07:36 UTC",
+        "date": "2026-11-20",
+        "items": [
+          {
+            "date": "2026-11-20",
+            "ticker": "NVDA_US_EQ",
+            "symbol": "NVDA",
+            "name": "NVIDIA",
+            "score": 7,
+            "price": 141.67,
+            "currency": "USD",
+            "sma200": 203.58,
+            "gap_pct": -30.41,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 16.2 — oversold. 30.4% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-20",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 5,
+            "price": 340.46,
+            "currency": "USD",
+            "sma200": 403.62,
+            "gap_pct": -15.65,
+            "reason": "AI watch score 5/10. Cited: RSI(14) 35.2, 5-day move +14.61%. 15.7% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-20 20:33:36 UTC",
+        "date": "2026-11-20",
+        "items": [
+          {
+            "date": "2026-11-20",
+            "ticker": "META_US_EQ",
+            "symbol": "META",
+            "name": "META_US_EQ",
+            "score": 6,
+            "price": 559.625,
+            "currency": "USD",
+            "sma200": 629.14,
+            "gap_pct": -11.05,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 38.4, 5-day move +12.79%. 11.1% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-23 15:08:10 UTC",
+        "date": "2026-11-23",
+        "items": [
+          {
+            "date": "2026-11-23",
+            "ticker": "VUAGl_EQ",
+            "symbol": "VUAG.L",
+            "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+            "score": 7,
+            "price": 106.82,
+            "currency": "GBP",
+            "sma200": 105.96,
+            "gap_pct": 0.81,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 43.7. 0.8% above the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-23",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 6,
+            "price": 369.39,
+            "currency": "USD",
+            "sma200": 403.56,
+            "gap_pct": -8.47,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 43.3. 8.5% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-23",
+            "ticker": "SGLNl_EQ",
+            "symbol": "SGLN.L",
+            "name": "iShares Physical Gold (SGLN)",
+            "score": 6,
+            "price": 5451.001,
+            "currency": "GBp",
+            "sma200": 6395.02,
+            "gap_pct": -14.76,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 41.3, quant score 19.1. 14.8% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-23",
+            "ticker": "IGLTl_EQ",
+            "symbol": "IGLT.L",
+            "name": "iShares Core UK Gilts (IGLT)",
+            "score": 6,
+            "price": 9.475,
+            "currency": "GBP",
+            "sma200": 9.69,
+            "gap_pct": -2.26,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 35.8, quant score 21.3. 2.3% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-23 16:08:02 UTC",
+        "date": "2026-11-23",
+        "items": [
+          {
+            "date": "2026-11-23",
+            "ticker": "NVDA_US_EQ",
+            "symbol": "NVDA",
+            "name": "NVIDIA",
+            "score": 6,
+            "price": 168.43,
+            "currency": "USD",
+            "sma200": 203.35,
+            "gap_pct": -17.17,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 36.7, quant score 19.9. 17.2% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-23",
+            "ticker": "META_US_EQ",
+            "symbol": "META",
+            "name": "META_US_EQ",
+            "score": 6,
+            "price": 593.825,
+            "currency": "USD",
+            "sma200": 628.59,
+            "gap_pct": -5.53,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 43.8, quant score 15.3. 5.5% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-24 15:08:20 UTC",
+        "date": "2026-11-24",
+        "items": [
+          {
+            "date": "2026-11-24",
+            "ticker": "ISFl_EQ",
+            "symbol": "ISF.L",
+            "name": "iShares Core FTSE 100 (ISF)",
+            "score": 8,
+            "price": 1024.8,
+            "currency": "GBp",
+            "sma200": 1032.14,
+            "gap_pct": -0.71,
+            "reason": "AI watch score 8/10. Cited: RSI(14) 37.5, quant score 24.8, back above its 5-day average. 0.7% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-24",
+            "ticker": "VEURl_EQ",
+            "symbol": "VEUR.L",
+            "name": "Vanguard FTSE Developed Europe (VEUR)",
+            "score": 7,
+            "price": 41.275,
+            "currency": "GBP",
+            "sma200": 41.95,
+            "gap_pct": -1.6,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 38.6, quant score 23.1. 1.6% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-24",
+            "ticker": "META_US_EQ",
+            "symbol": "META",
+            "name": "META_US_EQ",
+            "score": 6,
+            "price": 594.62,
+            "currency": "USD",
+            "sma200": 628.27,
+            "gap_pct": -5.36,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 41.9, quant score 18.2. 5.4% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-24 16:08:17 UTC",
+        "date": "2026-11-24",
+        "items": [
+          {
+            "date": "2026-11-24",
+            "ticker": "IGLTl_EQ",
+            "symbol": "IGLT.L",
+            "name": "iShares Core UK Gilts (IGLT)",
+            "score": 7,
+            "price": 9.495,
+            "currency": "GBP",
+            "sma200": 9.69,
+            "gap_pct": -2.03,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 30.7 — near oversold, quant score 29. 2.0% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-25 15:08:01 UTC",
+        "date": "2026-11-25",
+        "items": [
+          {
+            "date": "2026-11-25",
+            "ticker": "VUAGl_EQ",
+            "symbol": "VUAG.L",
+            "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+            "score": 6,
+            "price": 103.88,
+            "currency": "GBP",
+            "sma200": 106.05,
+            "gap_pct": -2.05,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 41. 2.0% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-25",
+            "ticker": "ISFl_EQ",
+            "symbol": "ISF.L",
+            "name": "iShares Core FTSE 100 (ISF)",
+            "score": 6,
+            "price": 1019.4,
+            "currency": "GBp",
+            "sma200": 1032.2,
+            "gap_pct": -1.24,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 36.4. 1.2% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-25",
+            "ticker": "IGLTl_EQ",
+            "symbol": "IGLT.L",
+            "name": "iShares Core UK Gilts (IGLT)",
+            "score": 6,
+            "price": 9.538,
+            "currency": "GBP",
+            "sma200": 9.69,
+            "gap_pct": -1.56,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 34.3 — near oversold, quant score 23.6, back above its 5-day average. 1.6% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-25 17:08:07 UTC",
+        "date": "2026-11-25",
+        "items": [
+          {
+            "date": "2026-11-25",
+            "ticker": "META_US_EQ",
+            "symbol": "META",
+            "name": "META_US_EQ",
+            "score": 6,
+            "price": 590.945,
+            "currency": "USD",
+            "sma200": 627.84,
+            "gap_pct": -5.88,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 46.4, back above its 5-day average. 5.9% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-26 15:08:12 UTC",
+        "date": "2026-11-26",
+        "items": [
+          {
+            "date": "2026-11-26",
+            "ticker": "ISFl_EQ",
+            "symbol": "ISF.L",
+            "name": "iShares Core FTSE 100 (ISF)",
+            "score": 7,
+            "price": 1038.0,
+            "currency": "GBp",
+            "sma200": 1032.19,
+            "gap_pct": 0.56,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 49.5, 5-day move +1.68%. 0.6% above the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-26",
+            "ticker": "VUAGl_EQ",
+            "symbol": "VUAG.L",
+            "name": "Vanguard S\u0026P 500 ETF (VUAG)",
+            "score": 7,
+            "price": 106.92,
+            "currency": "GBP",
+            "sma200": 106.08,
+            "gap_pct": 0.79,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 48.4, back above its 5-day average. 0.8% above the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-26",
+            "ticker": "SGLNl_EQ",
+            "symbol": "SGLN.L",
+            "name": "iShares Physical Gold (SGLN)",
+            "score": 7,
+            "price": 5289.569,
+            "currency": "GBp",
+            "sma200": 6366.58,
+            "gap_pct": -16.92,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 31 — near oversold, quant score 34.5, back above its 5-day average. 16.9% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-26",
+            "ticker": "IGLTl_EQ",
+            "symbol": "IGLT.L",
+            "name": "iShares Core UK Gilts (IGLT)",
+            "score": 6,
+            "price": 9.512,
+            "currency": "GBP",
+            "sma200": 9.69,
+            "gap_pct": -1.81,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 33 — near oversold, quant score 25.5, 5-day move +1.19%. 1.8% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-27 15:07:57 UTC",
+        "date": "2026-11-27",
+        "items": [
+          {
+            "date": "2026-11-27",
+            "ticker": "META_US_EQ",
+            "symbol": "META",
+            "name": "META_US_EQ",
+            "score": 8,
+            "price": 624.64,
+            "currency": "USD",
+            "sma200": 627.53,
+            "gap_pct": -0.46,
+            "reason": "AI watch score 8/10. Cited: RSI(14) 53.2, 5-day move +4.77%. 0.5% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-27",
+            "ticker": "AMZN_US_EQ",
+            "symbol": "AMZN",
+            "name": "Amazon",
+            "score": 7,
+            "price": 250.33,
+            "currency": "USD",
+            "sma200": 245.78,
+            "gap_pct": 1.85,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 44.6, back above its 5-day average. 1.9% above the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-27",
+            "ticker": "SGLNl_EQ",
+            "symbol": "SGLN.L",
+            "name": "iShares Physical Gold (SGLN)",
+            "score": 7,
+            "price": 5390.0,
+            "currency": "GBp",
+            "sma200": 6357.85,
+            "gap_pct": -15.22,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 32.6 — near oversold, quant score 26.1, 5-day move +2.73%, back above its 5-day average. 15.2% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-27",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 6,
+            "price": 345.99,
+            "currency": "USD",
+            "sma200": 403.51,
+            "gap_pct": -14.25,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 42.9. 14.2% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-27",
+            "ticker": "VEURl_EQ",
+            "symbol": "VEUR.L",
+            "name": "Vanguard FTSE Developed Europe (VEUR)",
+            "score": 6,
+            "price": 41.625,
+            "currency": "GBP",
+            "sma200": 41.93,
+            "gap_pct": -0.74,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 42.2, 5-day move +2.6%. 0.7% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-11-30 15:08:52 UTC",
+        "date": "2026-11-30",
+        "items": [
+          {
+            "date": "2026-11-30",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 8,
+            "price": 368.625,
+            "currency": "USD",
+            "sma200": 403.41,
+            "gap_pct": -8.62,
+            "reason": "AI watch score 8/10. Cited: 5-day move +15.66%. 8.6% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-30",
+            "ticker": "VEURl_EQ",
+            "symbol": "VEUR.L",
+            "name": "Vanguard FTSE Developed Europe (VEUR)",
+            "score": 7,
+            "price": 41.81,
+            "currency": "GBP",
+            "sma200": 41.94,
+            "gap_pct": -0.3,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 42.4, back above its 5-day average. 0.3% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-30",
+            "ticker": "GOOGL_US_EQ",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "score": 6,
+            "price": 282.685,
+            "currency": "USD",
+            "sma200": 336.14,
+            "gap_pct": -15.9,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 46.8, 5-day move +6.56%. 15.9% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-11-30",
+            "ticker": "IGLTl_EQ",
+            "symbol": "IGLT.L",
+            "name": "iShares Core UK Gilts (IGLT)",
+            "score": 6,
+            "price": 9.507,
+            "currency": "GBP",
+            "sma200": 9.68,
+            "gap_pct": -1.81,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 33.3 — near oversold, quant score 25.1. 1.8% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-01 09:04:43 UTC",
+        "date": "2026-12-01",
+        "items": [
+          {
+            "date": "2026-12-01",
+            "ticker": "VEURl_EQ",
+            "symbol": "VEUR.L",
+            "name": "Vanguard FTSE Developed Europe (VEUR)",
+            "score": 7,
+            "price": 41.88,
+            "currency": "GBP",
+            "sma200": 41.94,
+            "gap_pct": -0.13,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 43.1, back above its 5-day average. 0.1% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-12-01",
+            "ticker": "IGLTl_EQ",
+            "symbol": "IGLT.L",
+            "name": "iShares Core UK Gilts (IGLT)",
+            "score": 6,
+            "price": 9.5,
+            "currency": "GBP",
+            "sma200": 9.68,
+            "gap_pct": -1.88,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 32.4 — near oversold, quant score 26.4. 1.9% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-12-01",
+            "ticker": "SGLNl_EQ",
+            "symbol": "SGLN.L",
+            "name": "iShares Physical Gold (SGLN)",
+            "score": 6,
+            "price": 5414.544,
+            "currency": "GBp",
+            "sma200": 6348.96,
+            "gap_pct": -14.72,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 35.7, quant score 21.4, back above its 5-day average. 14.7% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-01 15:08:09 UTC",
+        "date": "2026-12-01",
+        "items": [
+          {
+            "date": "2026-12-01",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 7,
+            "price": 370.72,
+            "currency": "USD",
+            "sma200": 403.39,
+            "gap_pct": -8.1,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 43.9, back above its 5-day average. 8.1% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-12-01",
+            "ticker": "GOOGL_US_EQ",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "score": 6,
+            "price": 298.985,
+            "currency": "USD",
+            "sma200": 336.07,
+            "gap_pct": -11.03,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 55.8, quant score 18, 5-day move +5.99%. 11.0% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-01 16:08:15 UTC",
+        "date": "2026-12-01",
+        "items": [
+          {
+            "date": "2026-12-01",
+            "ticker": "NVDA_US_EQ",
+            "symbol": "NVDA",
+            "name": "NVIDIA",
+            "score": 6,
+            "price": 159.14,
+            "currency": "USD",
+            "sma200": 202.5,
+            "gap_pct": -21.41,
+            "reason": "AI watch score 6/10. Cited: back above its 5-day average. 21.4% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-02 17:08:12 UTC",
+        "date": "2026-12-02",
+        "items": [
+          {
+            "date": "2026-12-02",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 7,
+            "price": 370.99,
+            "currency": "USD",
+            "sma200": 403.45,
+            "gap_pct": -8.05,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 39.9, quant score 23.2, 5-day move +6.24%. 8.1% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-12-02",
+            "ticker": "GOOGL_US_EQ",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "score": 6,
+            "price": 292.682,
+            "currency": "USD",
+            "sma200": 336.04,
+            "gap_pct": -12.9,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 49.6, quant score 18. 12.9% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-03 15:08:29 UTC",
+        "date": "2026-12-03",
+        "items": [
+          {
+            "date": "2026-12-03",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 8,
+            "price": 374.21,
+            "currency": "USD",
+            "sma200": 403.48,
+            "gap_pct": -7.26,
+            "reason": "AI watch score 8/10. Cited: RSI(14) 42.4, quant score 19.4, 5-day move +9.31%. 7.3% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-12-03",
+            "ticker": "GOOGL_US_EQ",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "score": 7,
+            "price": 289.79,
+            "currency": "USD",
+            "sma200": 335.99,
+            "gap_pct": -13.75,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 45.6, 5-day move +6.11%. 13.8% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-12-03",
+            "ticker": "SGLNl_EQ",
+            "symbol": "SGLN.L",
+            "name": "iShares Physical Gold (SGLN)",
+            "score": 6,
+            "price": 5627.0,
+            "currency": "GBp",
+            "sma200": 6323.65,
+            "gap_pct": -11.02,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 47.7, 5-day move +6.51%. 11.0% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-04 15:08:12 UTC",
+        "date": "2026-12-04",
+        "items": [
+          {
+            "date": "2026-12-04",
+            "ticker": "SGLNl_EQ",
+            "symbol": "SGLN.L",
+            "name": "iShares Physical Gold (SGLN)",
+            "score": 7,
+            "price": 5570.999,
+            "currency": "GBp",
+            "sma200": 6315.58,
+            "gap_pct": -11.79,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 46.9, 5-day move +3.78%, back above its 5-day average. 11.8% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-12-04",
+            "ticker": "GOOGL_US_EQ",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "score": 6,
+            "price": 286.23,
+            "currency": "USD",
+            "sma200": 335.93,
+            "gap_pct": -14.79,
+            "reason": "AI watch score 6/10. Cited: 5-day move +4.1%. 14.8% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-04 16:08:16 UTC",
+        "date": "2026-12-04",
+        "items": [
+          {
+            "date": "2026-12-04",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 6,
+            "price": 357.25,
+            "currency": "USD",
+            "sma200": 403.55,
+            "gap_pct": -11.47,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 40.6. 11.5% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-07 15:09:23 UTC",
+        "date": "2026-12-07",
+        "items": [
+          {
+            "date": "2026-12-07",
+            "ticker": "FB_US_EQ",
+            "symbol": "META",
+            "name": "Meta Platforms",
+            "score": 8,
+            "price": 648.02,
+            "currency": "USD",
+            "sma200": 627.15,
+            "gap_pct": 3.33,
+            "reason": "AI watch score 8/10. Cited: RSI(14) 55.1, quant score 18, back above its 5-day average. 3.3% above the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-12-07",
+            "ticker": "GOOGL_US_EQ",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "score": 7,
+            "price": 289.655,
+            "currency": "USD",
+            "sma200": 335.84,
+            "gap_pct": -13.75,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 53.1, quant score 24. 13.8% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-08 15:08:05 UTC",
+        "date": "2026-12-08",
+        "items": [
+          {
+            "date": "2026-12-08",
+            "ticker": "SGLNl_EQ",
+            "symbol": "SGLN.L",
+            "name": "iShares Physical Gold (SGLN)",
+            "score": 7,
+            "price": 5643.0,
+            "currency": "GBp",
+            "sma200": 6297.72,
+            "gap_pct": -10.4,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 54.5, 5-day move +5.06%. 10.4% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-12-08",
+            "ticker": "IGLTl_EQ",
+            "symbol": "IGLT.L",
+            "name": "iShares Core UK Gilts (IGLT)",
+            "score": 6,
+            "price": 9.547,
+            "currency": "GBP",
+            "sma200": 9.67,
+            "gap_pct": -1.22,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 41.5, quant score 20.8. 1.2% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-08 16:08:13 UTC",
+        "date": "2026-12-08",
+        "items": [
+          {
+            "date": "2026-12-08",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 6,
+            "price": 340.341,
+            "currency": "USD",
+            "sma200": 403.39,
+            "gap_pct": -15.63,
+            "reason": "AI watch score 6/10. Cited: 5-day move +10%. 15.6% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-08 17:07:43 UTC",
+        "date": "2026-12-08",
+        "items": [
+          {
+            "date": "2026-12-08",
+            "ticker": "GOOGL_US_EQ",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "score": 6,
+            "price": 286.355,
+            "currency": "USD",
+            "sma200": 335.7,
+            "gap_pct": -14.7,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 53.4, quant score 24. 14.7% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-09 15:07:49 UTC",
+        "date": "2026-12-09",
+        "items": [
+          {
+            "date": "2026-12-09",
+            "ticker": "SGLNl_EQ",
+            "symbol": "SGLN.L",
+            "name": "iShares Physical Gold (SGLN)",
+            "score": 7,
+            "price": 5637.0,
+            "currency": "GBp",
+            "sma200": 6289.0,
+            "gap_pct": -10.37,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 56.7, quant score 18, 5-day move +3.81%. 10.4% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-12-09",
+            "ticker": "GOOGL_US_EQ",
+            "symbol": "GOOGL",
+            "name": "Alphabet (Google)",
+            "score": 6,
+            "price": 284.813,
+            "currency": "USD",
+            "sma200": 335.57,
+            "gap_pct": -15.13,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 51.3, quant score 16. 15.1% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-10 08:33:40 UTC",
+        "date": "2026-12-10",
+        "items": [
+          {
+            "date": "2026-12-10",
+            "ticker": "SGLNl_EQ",
+            "symbol": "SGLN.L",
+            "name": "iShares Physical Gold (SGLN)",
+            "score": 7,
+            "price": 5603.0,
+            "currency": "GBp",
+            "sma200": 6289.0,
+            "gap_pct": -10.91,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 55.4, quant score 18, 5-day move +3.19%. 10.9% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-10 15:07:49 UTC",
+        "date": "2026-12-10",
+        "items": [
+          {
+            "date": "2026-12-10",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 6,
+            "price": 335.095,
+            "currency": "USD",
+            "sma200": 403.01,
+            "gap_pct": -16.85,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 45.7, 5-day move +10%. 16.9% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-11 15:07:41 UTC",
+        "date": "2026-12-11",
+        "items": [
+          {
+            "date": "2026-12-11",
+            "ticker": "MSFT_US_EQ",
+            "symbol": "MSFT",
+            "name": "Microsoft",
+            "score": 7,
+            "price": 438.355,
+            "currency": "USD",
+            "sma200": 448.44,
+            "gap_pct": -2.25,
+            "reason": "AI watch score 7/10. Cited: RSI(14) 32.4 — near oversold, quant score 32.4. 2.2% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-12-11",
+            "ticker": "VEURl_EQ",
+            "symbol": "VEUR.L",
+            "name": "Vanguard FTSE Developed Europe (VEUR)",
+            "score": 6,
+            "price": 41.415,
+            "currency": "GBP",
+            "sma200": 41.93,
+            "gap_pct": -1.24,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 50.4. 1.2% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          },
+          {
+            "date": "2026-12-11",
+            "ticker": "SGLNl_EQ",
+            "symbol": "SGLN.L",
+            "name": "iShares Physical Gold (SGLN)",
+            "score": 6,
+            "price": 5553.601,
+            "currency": "GBp",
+            "sma200": 6270.6,
+            "gap_pct": -11.43,
+            "reason": "AI watch score 6/10. Cited: RSI(14) 54.1. 11.4% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      },
+      {
+        "timestamp": "2026-12-11 18:07:54 UTC",
+        "date": "2026-12-11",
+        "items": [
+          {
+            "date": "2026-12-11",
+            "ticker": "TSM_US_EQ",
+            "symbol": "TSM",
+            "name": "TSMC",
+            "score": 6,
+            "price": 331.005,
+            "currency": "USD",
+            "sma200": 402.69,
+            "gap_pct": -17.8,
+            "reason": "AI watch score 6/10. 17.8% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+          }
+        ]
+      }
+    ],
+    "latest_watch": {
+      "timestamp": "2026-12-11 18:07:54 UTC",
+      "date": "2026-12-11",
+      "items": [
+        {
+          "date": "2026-12-11",
+          "ticker": "TSM_US_EQ",
+          "symbol": "TSM",
+          "name": "TSMC",
+          "score": 6,
+          "price": 331.005,
+          "currency": "USD",
+          "sma200": 402.69,
+          "gap_pct": -17.8,
+          "reason": "AI watch score 6/10. 17.8% below the 200-day SMA. Recorded for after-the-fact scoring only; no trade."
+        }
+      ]
+    },
+    "total_watch_signals": 71,
+    "latest_holds": [
+      {
+        "kind": "HOLD",
+        "action": "HOLD",
+        "timestamp": "2026-12-11 18:07:54 UTC",
+        "ticker": "PORTFOLIO",
+        "symbol": "HOLD",
+        "name": "Portfolio-wide check · no trade",
+        "weight_Delta_pct": 0.0,
+        "amount_gbp": 0.0,
+        "model": "gemini-4-neon",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "Portfolio Assessment and Execution Strategy Reviewing my current financial position and the strict constraints of the portfolio, I note that my available cash sits at a meager £0.97 against a total capital of £1,500....",
+        "plain_summary": "Portfolio Assessment and Execution Strategy Reviewing my current financial position and the strict constraints of the portfolio, I note that my available cash sits at a meager £0.97 against a total capital of £1,500...."
+      },
+      {
+        "kind": "HOLD",
+        "action": "HOLD",
+        "timestamp": "2026-12-11 19:07:51 UTC",
+        "ticker": "PORTFOLIO",
+        "symbol": "HOLD",
+        "name": "Portfolio-wide check · no trade",
+        "weight_Delta_pct": 0.0,
+        "amount_gbp": 0.0,
+        "model": "gemini-4-neon",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "Portfolio Assessment \u0026 Execution Rationale After carefully evaluating my current sandbox status, portfolio holdings, and strict operational constraints, I have determined that my action for today must be to HOLD ...",
+        "plain_summary": "Portfolio Assessment \u0026 Execution Rationale After carefully evaluating my current sandbox status, portfolio holdings, and strict operational constraints, I have determined that my action for today must be to HOLD ..."
+      },
+      {
+        "kind": "HOLD",
+        "action": "HOLD",
+        "timestamp": "2026-12-11 20:07:46 UTC",
+        "ticker": "PORTFOLIO",
+        "symbol": "HOLD",
+        "name": "Portfolio-wide check · no trade",
+        "weight_Delta_pct": 0.0,
+        "amount_gbp": 0.0,
+        "model": "gemini-4-neon",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "Portfolio and Market Analysis Summary I have carefully reviewed my current portfolio state, available cash, and overall market data to determine the appropriate trading action for today. Looking at my liquidity, I cu...",
+        "plain_summary": "Portfolio and Market Analysis Summary I have carefully reviewed my current portfolio state, available cash, and overall market data to determine the appropriate trading action for today."
+      },
+      {
+        "kind": "HOLD",
+        "action": "HOLD",
+        "timestamp": "2026-12-11 20:33:56 UTC",
+        "ticker": "PORTFOLIO",
+        "symbol": "HOLD",
+        "name": "Portfolio-wide check · no trade",
+        "weight_Delta_pct": 0.0,
+        "amount_gbp": 0.0,
+        "model": "gemini-4-neon",
+        "step_news": "",
+        "step_quant": "",
+        "step_risk": "",
+        "cot_en": "Portfolio Evaluation and Trading Decision Summary After carefully evaluating the current market conditions, account constraints, and strict trading rules, I have determined that executing any transactions today is ne...",
+        "plain_summary": "Portfolio Evaluation and Trading Decision Summary After carefully evaluating the current market conditions, account constraints, and strict trading rules, I have determined that executing any transactions today is ne..."
+      }
+    ],
+    "day_log": {
+      "date": "2026-12-11",
+      "is_today": false,
+      "entries": [
+        {
+          "date": "2026-12-11",
+          "time": "09:50",
+          "action": "HOLD",
+          "status": "HOLD",
+          "symbol": "",
+          "name": "",
+          "amount_gbp": null,
+          "realized_pnl_gbp": null,
+          "model": "gemini-4-neon",
+          "summary": "All tickers were outside market hours; the ledger was reconciled and the model was not consulted."
+        },
+        {
+          "date": "2026-12-11",
+          "time": "15:07",
+          "action": "HOLD",
+          "status": "HOLD",
+          "symbol": "",
+          "name": "",
+          "amount_gbp": null,
+          "realized_pnl_gbp": null,
+          "model": "gemini-4-neon",
+          "summary": "Portfolio Review and Decision-Making Process As I review the current portfolio status, I begin by analyzing my account liquidity and constraints. With a total principal of £1,500.00 and an available cash balance of j..."
+        },
+        {
+          "date": "2026-12-11",
+          "time": "16:07",
+          "action": "HOLD",
+          "status": "HOLD",
+          "symbol": "",
+          "name": "",
+          "amount_gbp": null,
+          "realized_pnl_gbp": null,
+          "model": "gemini-4-neon",
+          "summary": "Portfolio Status, Quantitative Evaluation, and Execution Rationale As I review the current portfolio and market conditions, I note that my total capital stands at £1500.00, with an available cash balance of just £0.9..."
+        },
+        {
+          "date": "2026-12-11",
+          "time": "17:08",
+          "action": "HOLD",
+          "status": "HOLD",
+          "symbol": "",
+          "name": "",
+          "amount_gbp": null,
+          "realized_pnl_gbp": null,
+          "model": "gemini-4-neon",
+          "summary": "Portfolio Analysis and Decision-Making Thought Process As I review my £1,500.00 portfolio status today, I note that my available cash is nearly depleted at just £0.97, meaning any new purchases are strictly impossibl..."
+        },
+        {
+          "date": "2026-12-11",
+          "time": "18:07",
+          "action": "HOLD",
+          "status": "HOLD",
+          "symbol": "",
+          "name": "",
+          "amount_gbp": null,
+          "realized_pnl_gbp": null,
+          "model": "gemini-4-neon",
+          "summary": "Portfolio Assessment and Execution Strategy Reviewing my current financial position and the strict constraints of the portfolio, I note that my available cash sits at a meager £0.97 against a total capital of £1,500...."
+        },
+        {
+          "date": "2026-12-11",
+          "time": "19:07",
+          "action": "HOLD",
+          "status": "HOLD",
+          "symbol": "",
+          "name": "",
+          "amount_gbp": null,
+          "realized_pnl_gbp": null,
+          "model": "gemini-4-neon",
+          "summary": "Portfolio Assessment \u0026 Execution Rationale After carefully evaluating my current sandbox status, portfolio holdings, and strict operational constraints, I have determined that my action for today must be to HOLD ..."
+        },
+        {
+          "date": "2026-12-11",
+          "time": "20:07",
+          "action": "HOLD",
+          "status": "HOLD",
+          "symbol": "",
+          "name": "",
+          "amount_gbp": null,
+          "realized_pnl_gbp": null,
+          "model": "gemini-4-neon",
+          "summary": "Portfolio and Market Analysis Summary I have carefully reviewed my current portfolio state, available cash, and overall market data to determine the appropriate trading action for today."
+        },
+        {
+          "date": "2026-12-11",
+          "time": "20:33",
+          "action": "HOLD",
+          "status": "HOLD",
+          "symbol": "",
+          "name": "",
+          "amount_gbp": null,
+          "realized_pnl_gbp": null,
+          "model": "gemini-4-neon",
+          "summary": "Portfolio Evaluation and Trading Decision Summary After carefully evaluating the current market conditions, account constraints, and strict trading rules, I have determined that executing any transactions today is ne..."
+        }
+      ],
+      "trade_count": 0,
+      "hold_count": 8
+    }
+  },
+  "backtest": {
+    "period": "2020-06-01 → 2026-11-20",
+    "strategy_cagr_pct": 11.0,
+    "strategy_total_pct": 99.6,
+    "strategy_mdd_pct": -29.8,
+    "strategy_calmar": 0.37,
+    "bench_cagr_pct": 14.3,
+    "bench_mdd_pct": -20.9
+  },
+  "guardrails": [
+    {
+      "id": "G01",
+      "code": "ISOLATED_POOL_LOCK",
+      "title": "Main-account isolation",
+      "metric": "£1,500 ring-fenced ledger",
+      "desc": "The ledger is rebuilt by idempotently replaying the trade log; sell() may only sell positions the sandbox itself has confirmed as filled. The real broker share count is checked before every order, and each fill is reconciled one by one against the broker's records.",
+      "status": "ARMED"
+    },
+    {
+      "id": "G02",
+      "code": "POSITION_SIZING_CAP",
+      "title": "Per-trade and per-stock hard caps",
+      "metric": "≤ £180 per trade / ≤ 40% per stock",
+      "desc": "Hard-coded limits: £180 per trade and £600 (40%) total cost per stock. Any LLM output beyond them is clipped or downgraded to HOLD.",
+      "status": "ARMED"
+    },
+    {
+      "id": "G03",
+      "code": "SMA200_HYSTERESIS",
+      "title": "200-day SMA ±2% hysteresis band",
+      "metric": "BUY \u003e+2% | SELL \u003c-2%",
+      "desc": "Trend is judged on completed daily closes only: buy only when the close is more than 2% above the 200-day SMA; inside the ±2% band, hold and do nothing; below −2%, the code exits the whole position.",
+      "status": "ARMED"
+    },
+    {
+      "id": "G04",
+      "code": "SPLIT_SAFEGUARD_V2",
+      "title": "Two-tier stock-split circuit breaker",
+      "metric": "TIER-1 EVENT + TIER-2 ±8%",
+      "desc": "A Yahoo split event locks the ticker immediately. Tier 2 freezes automatic stop-outs when a position shows a ≤ −30% paper loss close to a 2/3/4/5/10/20× ratio while the split-adjusted price is flat.",
+      "status": "ARMED"
+    },
+    {
+      "id": "G05",
+      "code": "GIT_REF_MUTEX",
+      "title": "Distributed lock and semantic merge",
+      "metric": "FLOCK + GIT-REF CAS",
+      "desc": "A local flock plus an atomic lease on a remote git ref (refs/locks) stops two runs from trading at once; conflicting ledgers are merged by replaying the union of trade UIDs, never by overwriting text.",
+      "status": "ARMED"
+    },
+    {
+      "id": "G06",
+      "code": "QUOTE_SLEEP_BREAKER",
+      "title": "Quote freshness and sleep breaker",
+      "metric": "US ≤5m | LSE ≤45m",
+      "desc": "Orders are refused when the market is closed or the quote is stale; if one cycle runs longer than 10 minutes of wall-clock time (e.g. a laptop waking from sleep), it aborts and drops the pending instructions.",
+      "status": "ARMED"
+    }
+  ]
+};
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const MINUS = '−';
+const C = {
+  amber: '#f0b43c', bench: '#7d8794', up: '#2fbf71', down: '#ef5b5b', hold: '#8a96a8',
+  watch: '#a68cf2', pane: '#13181d', rule: '#252c35', ink: '#e7eaee', ink2: '#a2acb8', ink3: '#727d8a'
+};
+const SERIES = ['#338ced', '#e76624', '#9887ef', '#d28e05', '#e24d8b'];
+const OTHER = '#5d6773';
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+let chartMode = 'pct';
+
+function n(v) { const x = Number(v); return Number.isFinite(x) ? x : 0; }
+function sign(v) { return n(v) >= 0 ? '+' : MINUS; }
+function pct(v, d = 2) { return `${sign(v)}${Math.abs(n(v)).toFixed(d)}%`; }
+function gbp(v, d = 2) {
+  return `£${Math.abs(n(v)).toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d })}`;
+}
+function sgbp(v, d = 2) { return `${sign(v)}${gbp(v, d)}`; }
+function tone(v) { return n(v) >= 0 ? 'up' : 'down'; }
+function $(id) { return document.getElementById(id); }
+function plural(k, one, many) { return `${k} ${k === 1 ? one : many}`; }
+function dayMonth(iso) { const [, mm, dd] = String(iso).split('-'); return `${Number(dd)} ${MONTHS[Number(mm) - 1] || ''}`; }
+
+function togglePortrait() {
+  const on = !document.body.classList.contains('portrait-mode');
+  document.body.classList.toggle('portrait-mode', on);
+  $('btn-portrait').setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+
+function setChartMode(mode) {
+  chartMode = mode;
+  $('btn-mode-pct').classList.toggle('active', mode === 'pct');
+  $('btn-mode-gbp').classList.toggle('active', mode === 'gbp');
+  renderChart();
+}
+
+/* ── Header, scoreboard, facts ───────────────── */
+function renderHeader() {
+  const p = DATA.portfolio;
+  const model = DATA.meta.primary_model || 'AI';
+  $('st-cycle').textContent = String(DATA.meta.last_auto_cycle_utc || '—')
+    .replace(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}):\d{2}Z$/, '$1 $2 UTC');
+  $('st-bar').textContent = DATA.meta.max_bar_date || '—';
+  $('st-model').textContent = model;
+  $('legend-model-label').textContent = `AI sandbox (${model})`;
+  $('cot-title').textContent = `AI decision reasoning (${model})`;
+  $('footer-meta').textContent = `Snapshot generated ${DATA.meta.generated_utc}; market data: ${DATA.meta.market_source}`;
+  const capTxt = gbp(p.initial_capital_gbp, 0);
+  $('mast-sub').textContent = `${DATA.radar.length} tickers (US stocks and London-listed ETFs), starting from ${capTxt}, run automatically in the cloud`;
+  $('chart-note').textContent = `Both start from ${capTxt}; hover (or swipe on a phone) to inspect a day`;
+  $('trend-title').textContent = `How far each of the ${DATA.radar.length} tickers sits from its 200-day SMA`;
+
+  const alpha = n(p.alpha_pct);
+  const verdict = Math.abs(alpha) < 0.005 ? 'Level with the S&P 500' : (alpha > 0 ? 'Ahead of the S&P 500' : 'Behind the S&P 500');
+  const vTone = alpha >= 0 ? 'up' : 'down';
+
+  $('scoreboard').innerHTML = `
+    <div class="score-cell">
+      <div class="score-label"><i class="key" style="background:var(--amber)"></i>AI sandbox net asset value</div>
+      <div class="score-big num">${esc(gbp(p.total_nav_gbp))}</div>
+      <div class="score-sub">
+        <span class="num ${tone(p.total_return_pct)}">${esc(pct(p.total_return_pct))}</span>
+        <span class="num ${tone(p.total_return_gbp)}">${esc(sgbp(p.total_return_gbp))}</span>
+        <span class="soft">Capital ${esc(gbp(p.initial_capital_gbp, 0))}</span>
+      </div>
+    </div>
+    <div class="score-cell">
+      <div class="score-label"><i class="key" style="border-top:2px dashed var(--bench); height:0"></i>Same money in the S&amp;P 500</div>
+      <div class="score-mid num">${esc(gbp(p.bench_value_gbp))}</div>
+      <div class="score-sub">
+        <span class="num ${tone(p.bench_return_pct)}">${esc(pct(p.bench_return_pct))}</span>
+        <span class="soft">${esc(p.bench_symbol || 'VUAG.L')}</span>
+      </div>
+    </div>
+    <div class="score-cell">
+      <div class="score-label">Difference</div>
+      <div class="verdict-num num ${vTone}">${sign(alpha)}${Math.abs(alpha).toFixed(2)}<span class="verdict-unit">pts</span></div>
+      <div class="score-sub"><span class="verdict-word ${vTone}">${alpha >= 0 ? '▲' : '▼'} ${esc(verdict)}</span></div>
+    </div>
+  `;
+
+  const zones = DATA.radar.reduce((a, r) => { a[r.zone] = (a[r.zone] || 0) + 1; return a; }, {});
+  const watchN = ((DATA.journal.latest_watch || {}).items || []).length;
+  const pendingN = n(p.pending_order_count);
+  const facts = [
+    {
+      label: 'Invested',
+      val: `${n(p.exposure_pct).toFixed(1)}%`,
+      sub: `<span>Holdings ${esc(gbp(p.holdings_mv_gbp, 0))}</span><span>Cash ${esc(gbp(p.available_cash_gbp, 0))}</span>`
+    },
+    {
+      label: 'Filled trades',
+      val: `${n(p.trade_count)}`,
+      sub: `<span><span class="up">Buy ${n(p.buy_count)}</span> / <span class="down">Sell ${n(p.sell_count)}</span></span>` +
+           (pendingN > 0 ? `<span class="chip chip-warn">⚠ ${plural(pendingN, 'order', 'orders')} awaiting confirmation</span>` : '')
+    },
+    {
+      label: 'Realised / unrealised',
+      val: `<span class="${tone(p.realized_pnl_gbp)}">${esc(sgbp(p.realized_pnl_gbp))}</span>`,
+      sub: `<span>Unrealised <span class="num ${tone(p.unrealized_pnl_gbp)}">${esc(sgbp(p.unrealized_pnl_gbp))}</span></span>`
+    },
+    {
+      label: 'Buyable right now',
+      val: `${zones.buy_ok || 0} / ${DATA.radar.length}`,
+      sub: `<span>Buffer ${zones.hold || 0}</span><span>Below SMA ${zones.sell || 0}</span><span>Watching ${watchN}</span>`
+    }
+  ];
+  $('facts').innerHTML = facts.map(f => `
+    <div class="fact">
+      <div class="fact-label">${esc(f.label)}</div>
+      <div class="fact-val num">${f.val}</div>
+      <div class="fact-sub num">${f.sub}</div>
+    </div>`).join('');
+
+  if (DATA.backtest) {
+    const b = DATA.backtest;
+    $('bt-note').innerHTML = `
+      6-year backtest (<span class="num">${esc(b.period)}</span>): the same strategy returned <b class="num">${esc(pct(b.strategy_cagr_pct, 1))}</b> a year,
+      against <b class="num">${esc(pct(b.bench_cagr_pct, 1))}</b> for the S&amp;P 500;
+      max drawdown <b class="num">${esc(pct(b.strategy_mdd_pct, 1))}</b> (S&amp;P <span class="num">${esc(pct(b.bench_mdd_pct, 1))}</span>).
+      <span class="caveat">In-sample backtest with parameters chosen on the same data; not a guide to future returns.</span>`;
+  } else {
+    $('bt-note').style.display = 'none';
+  }
+}
+
+/* ── Positions ───────────────────────────────── */
+function renderPositions() {
+  const p = DATA.portfolio;
+  const hs = (p.holdings || []).slice();
+  const colorOf = i => (i < SERIES.length ? SERIES[i] : OTHER);
+
+  const segs = hs.map((h, i) => ({ label: h.symbol, pct: n(h.weight_pct), color: colorOf(i) }));
+  segs.push({ label: 'Cash', pct: n(p.cash_weight_pct), color: '#3a434e' });
+  $('alloc-bar').innerHTML = segs.filter(s => s.pct > 0).map(s =>
+    `<div style="flex:${s.pct} 0 0; background:${s.color}" title="${esc(s.label)} ${s.pct.toFixed(1)}%"></div>`
+  ).join('');
+
+  const rows = hs.map((h, i) => `
+    <tr>
+      <td>
+        <div class="pos-sym"><i class="sw" style="background:${colorOf(i)}"></i><span class="num">${esc(h.symbol)}</span></div>
+        <div class="pos-name">${esc(h.name)}</div>
+      </td>
+      <td class="num">${n(h.weight_pct).toFixed(1)}%<div class="muted" style="font-size:12px">${esc(gbp(h.market_value_gbp, 0))}</div>
+        <div class="cap" title="Uses ${n(h.cap_used_pct).toFixed(0)}% of the per-stock cap"><i style="width:${Math.max(0, Math.min(100, n(h.cap_used_pct)))}%"></i></div></td>
+      <td class="num ${tone(h.unrealized_pnl_pct)}">${esc(pct(h.unrealized_pnl_pct))}<div style="font-size:12px">${esc(sgbp(h.unrealized_pnl_gbp))}</div></td>
+    </tr>`).join('');
+
+  const cash = `
+    <tr class="cash-row">
+      <td><div class="pos-sym"><i class="sw" style="background:#3a434e"></i><span>Cash GBP</span></div></td>
+      <td class="num">${n(p.cash_weight_pct).toFixed(1)}%<div class="muted" style="font-size:12px">${esc(gbp(p.available_cash_gbp))}</div></td>
+      <td class="num muted">—</td>
+    </tr>`;
+  $('pos-body').innerHTML = (rows || '') + cash;
+
+  const notes = ['Max £180 per trade', 'max 40% per stock'];
+  if (n(p.pending_buy_gbp) > 0) notes.unshift(`${gbp(p.pending_buy_gbp)} reserved for pending orders`);
+  $('pos-foot').textContent = notes.join(', ');
+}
+
+/* ── Equity chart ────────────────────────────── */
+function niceStep(span, target) {
+  const raw = span / Math.max(1, target);
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const f = raw / mag;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag;
+}
+
+function renderChart() {
+  const box = $('chart-box');
+  const svg = $('equity-svg');
+  const tip = $('chart-tip');
+  const pts = DATA.portfolio.daily_curve || [];
+  const W = Math.max(280, box.clientWidth || 760);
+  if (!pts.length) { svg.setAttribute('height', 40); svg.innerHTML = ''; return; }
+
+  const narrow = W < 560;
+  const pad = { l: narrow ? 46 : 56, r: narrow ? 70 : 92 };
+  const mainTop = 10, mainH = narrow ? 210 : 290;
+  const gapTop = mainTop + mainH + 34, gapH = narrow ? 64 : 80;
+  const H = gapTop + gapH + 26;
+  const plotW = W - pad.l - pad.r;
+  svg.setAttribute('height', H);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  const A = pts.map(d => chartMode === 'pct' ? n(d.return_pct) : n(d.nav_gbp));
+  const B = pts.map(d => chartMode === 'pct' ? n(d.bench_pct) : n(d.bench_gbp));
+  const G = pts.map(d => n(d.alpha_pct));
+
+  let lo = Math.min(...A, ...B), hi = Math.max(...A, ...B);
+  const base = chartMode === 'pct' ? 0 : n(DATA.portfolio.initial_capital_gbp);
+  lo = Math.min(lo, base); hi = Math.max(hi, base);
+  const minSpan = chartMode === 'pct' ? 2 : 30;
+  if (hi - lo < minSpan) { const m = (hi + lo) / 2; lo = m - minSpan / 2; hi = m + minSpan / 2; }
+  const step = niceStep(hi - lo, narrow ? 4 : 5);
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+
+  const x = i => pad.l + (pts.length > 1 ? (i / (pts.length - 1)) * plotW : plotW / 2);
+  const y = v => mainTop + (1 - (v - lo) / (hi - lo)) * mainH;
+  const gMax = Math.max(0.5, ...G.map(Math.abs)) * 1.15;
+  const gy = v => gapTop + gapH / 2 - (v / gMax) * (gapH / 2);
+  const fmtTick = v => chartMode === 'pct' ? `${v > 0 ? '+' : v < 0 ? MINUS : ''}${Math.abs(v).toFixed(step < 1 ? 1 : 0)}%` : `£${v.toFixed(0)}`;
+  const fmtEnd = v => chartMode === 'pct' ? pct(v) : gbp(v, 0);
+
+  let g = '';
+  for (let v = lo; v <= hi + step / 2; v += step) {
+    const yy = y(v).toFixed(1);
+    const isBase = Math.abs(v - base) < step / 1000;
+    g += `<line x1="${pad.l}" y1="${yy}" x2="${W - pad.r}" y2="${yy}" stroke="${isBase ? '#3d4652' : C.rule}" />`;
+    g += `<text x="${pad.l - 8}" y="${(+yy + 4).toFixed(1)}" text-anchor="end" fill="${C.ink3}" font-size="11">${esc(fmtTick(v))}</text>`;
+  }
+
+  const zeroY = gy(0).toFixed(1);
+  const gLine = pts.map((d, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${gy(G[i]).toFixed(1)}`).join('');
+  const gArea = `${gLine}L${x(pts.length - 1).toFixed(1)},${zeroY}L${x(0).toFixed(1)},${zeroY}Z`;
+  g += `
+    <defs>
+      <clipPath id="clip-pos"><rect x="0" y="${gapTop - 4}" width="${W}" height="${(+zeroY - gapTop + 4).toFixed(1)}"/></clipPath>
+      <clipPath id="clip-neg"><rect x="0" y="${zeroY}" width="${W}" height="${(gapTop + gapH + 4 - zeroY).toFixed(1)}"/></clipPath>
+      <linearGradient id="amberFade" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${C.amber}" stop-opacity="0.16"/>
+        <stop offset="100%" stop-color="${C.amber}" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <text class="cjk" x="${pad.l}" y="${gapTop - 12}" fill="${C.ink2}" font-size="12">${narrow ? 'Daily lead / lag vs S&amp;P (pts)' : 'Daily lead / lag vs the S&amp;P 500 (percentage points)'}</text>
+    <line x1="${pad.l}" y1="${zeroY}" x2="${W - pad.r}" y2="${zeroY}" stroke="#3d4652" />
+    <text x="${pad.l - 8}" y="${(+zeroY + 4).toFixed(1)}" text-anchor="end" fill="${C.ink3}" font-size="11">0</text>
+    <path d="${gArea}" fill="${C.up}" fill-opacity="0.28" clip-path="url(#clip-pos)" />
+    <path d="${gArea}" fill="${C.down}" fill-opacity="0.28" clip-path="url(#clip-neg)" />
+    <path d="${gLine}" fill="none" stroke="${C.up}" stroke-width="1.5" clip-path="url(#clip-pos)" />
+    <path d="${gLine}" fill="none" stroke="${C.down}" stroke-width="1.5" clip-path="url(#clip-neg)" />
+    <text x="${(x(pts.length - 1) + 10).toFixed(1)}" y="${(gy(G[G.length - 1]) + 4).toFixed(1)}" fill="${G[G.length - 1] >= 0 ? C.up : C.down}" font-size="12" font-weight="600">${esc(pct(G[G.length - 1]))}</text>
+  `;
+
+  const maxLabels = Math.max(2, Math.min(7, Math.floor(plotW / 74)));
+  const xs = Math.max(1, Math.ceil((pts.length - 1) / (maxLabels - 1)));
+  pts.forEach((d, i) => {
+    const nearEnd = i !== pts.length - 1 && (pts.length - 1 - i) < xs * 0.6;
+    if ((i % xs === 0 && !nearEnd) || i === pts.length - 1) {
+      g += `<text x="${x(i).toFixed(1)}" y="${H - 6}" text-anchor="middle" fill="${C.ink3}" font-size="11">${esc(d.date)}</text>`;
+    }
+  });
+
+  const pathA = A.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  const pathB = B.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  const areaA = `${pathA}L${x(pts.length - 1).toFixed(1)},${mainTop + mainH}L${x(0).toFixed(1)},${mainTop + mainH}Z`;
+
+  let marks = '';
+  pts.forEach((d, i) => {
+    const ev = d.events || [];
+    const buy = ev.some(e => e.action === 'BUY');
+    const sell = ev.some(e => e.action === 'SELL');
+    const cx = x(i).toFixed(1), cy = y(A[i]).toFixed(1);
+    if (buy && sell) {
+      marks += `<circle cx="${cx}" cy="${cy}" r="4.5" fill="${C.up}" stroke="${C.pane}" stroke-width="2"/>`;
+      marks += `<circle cx="${cx}" cy="${cy}" r="8" fill="none" stroke="${C.down}" stroke-width="2"/>`;
+    } else if (buy || sell) {
+      marks += `<circle cx="${cx}" cy="${cy}" r="4.5" fill="${buy ? C.up : C.down}" stroke="${C.pane}" stroke-width="2"/>`;
+    }
+  });
+
+  const last = pts.length - 1;
+  let yA = y(A[last]), yB = y(B[last]);
+  if (Math.abs(yA - yB) < 30) { const m = (yA + yB) / 2, s = yA <= yB ? -15 : 15; yA = m + s; yB = m - s; }
+  const xe = x(last) + 10;
+  const ends = `
+    <text x="${xe}" y="${(yA + 1).toFixed(1)}" fill="${C.amber}" font-size="13" font-weight="700">${esc(fmtEnd(A[last]))}</text>
+    <text class="cjk" x="${xe}" y="${(yA + 15).toFixed(1)}" fill="${C.ink3}" font-size="11">AI sandbox</text>
+    <text x="${xe}" y="${(yB + 1).toFixed(1)}" fill="${C.ink2}" font-size="13" font-weight="600">${esc(fmtEnd(B[last]))}</text>
+    <text class="cjk" x="${xe}" y="${(yB + 15).toFixed(1)}" fill="${C.ink3}" font-size="11">S&amp;P 500</text>`;
+
+  svg.innerHTML = `
+    ${g}
+    <path d="${areaA}" fill="url(#amberFade)" />
+    <path d="${pathB}" fill="none" stroke="${C.bench}" stroke-width="1.6" stroke-dasharray="5 4" />
+    <path d="${pathA}" fill="none" stroke="${C.amber}" stroke-width="2.2" stroke-linejoin="round" />
+    <g id="hover" visibility="hidden">
+      <line id="hv-line" y1="${mainTop}" y2="${gapTop + gapH}" stroke="rgba(231,234,238,0.35)" />
+      <circle id="hv-b" r="3.5" fill="${C.bench}" stroke="${C.pane}" stroke-width="2"/>
+      <circle id="hv-a" r="4" fill="${C.amber}" stroke="${C.pane}" stroke-width="2"/>
+      <circle id="hv-g" r="3" fill="${C.ink}" />
+    </g>
+    ${marks}
+    <circle cx="${x(last).toFixed(1)}" cy="${y(A[last]).toFixed(1)}" r="3.5" fill="${C.amber}" />
+    ${ends}
+  `;
+
+  const hover = svg.querySelector('#hover');
+  const show = clientX => {
+    const r = svg.getBoundingClientRect();
+    const px = (clientX - r.left) * (W / r.width);
+    const i = Math.max(0, Math.min(last, Math.round(((px - pad.l) / Math.max(1, plotW)) * last)));
+    const d = pts[i];
+    const cx = x(i);
+    svg.querySelector('#hv-line').setAttribute('x1', cx);
+    svg.querySelector('#hv-line').setAttribute('x2', cx);
+    svg.querySelector('#hv-a').setAttribute('cx', cx); svg.querySelector('#hv-a').setAttribute('cy', y(A[i]));
+    svg.querySelector('#hv-b').setAttribute('cx', cx); svg.querySelector('#hv-b').setAttribute('cy', y(B[i]));
+    svg.querySelector('#hv-g').setAttribute('cx', cx); svg.querySelector('#hv-g').setAttribute('cy', gy(G[i]));
+    hover.setAttribute('visibility', 'visible');
+
+    const ev = (d.events || []).map(e => `
+      <div><span class="chip ${e.action === 'BUY' ? 'chip-up' : 'chip-down'}">${e.action === 'BUY' ? 'Buy' : (e.action === 'SELL' ? 'Sell' : esc(e.action))} ${esc(e.symbol)}</span>
+      <span class="num"> ${esc(gbp(e.amount_gbp, 0))}</span><span class="muted num"> (${n(e.capital_pct).toFixed(1)}% of capital)</span></div>`).join('');
+    tip.innerHTML = `
+      <div class="tip-date num">${esc(d.full_date)}${d.is_anchor ? ' · start' : ''}</div>
+      <div class="tip-row"><span class="soft">AI sandbox</span><span class="num"><b>${esc(gbp(d.nav_gbp))}</b> ${esc(pct(d.return_pct))}</span></div>
+      <div class="tip-row"><span class="soft">S&amp;P 500</span><span class="num">${esc(gbp(d.bench_gbp))} ${esc(pct(d.bench_pct))}</span></div>
+      <div class="tip-row"><span class="soft">Difference</span><b class="num ${tone(d.alpha_pct)}">${esc(pct(d.alpha_pct))}</b></div>
+      ${ev ? `<div class="tip-events">${ev}</div>` : ''}`;
+    tip.style.display = 'block';
+    const bw = box.clientWidth, tw = tip.offsetWidth;
+    const left = cx / (W / bw) > bw * 0.55 ? cx / (W / bw) - tw - 14 : cx / (W / bw) + 14;
+    tip.style.left = `${Math.max(0, Math.min(bw - tw, left))}px`;
+  };
+  const hide = () => { tip.style.display = 'none'; hover.setAttribute('visibility', 'hidden'); };
+  svg.onpointermove = e => show(e.clientX);
+  svg.onpointerdown = e => show(e.clientX);
+  svg.onpointerleave = hide;
+}
+
+/* ── SMA200 strip plot ───────────────────────── */
+const ZONE = {
+  buy_ok: { label: 'Buy zone', color: C.up },
+  hold: { label: 'Buffer', color: C.hold },
+  sell: { label: 'Below SMA', color: C.down },
+  unknown: { label: 'No data', color: '#5d6773' }
+};
+
+function renderStrip() {
+  const box = $('strip-box');
+  const svg = $('strip-svg');
+  const W = Math.max(280, box.clientWidth || 760);
+  const known = DATA.radar.filter(r => r.zone !== 'unknown' && r.gap_pct !== null && r.sma200 !== null);
+  const unknown = DATA.radar.filter(r => !known.includes(r));
+  const pad = { l: 16, r: 16 };
+  const plotW = W - pad.l - pad.r;
+  const maxAbs = Math.max(6, ...known.map(r => Math.abs(n(r.gap_pct))));
+  const lim = Math.min(40, Math.ceil((maxAbs + 1) / 5) * 5);
+  const xv = v => pad.l + ((Math.max(-lim, Math.min(lim, v)) + lim) / (2 * lim)) * plotW;
+
+  const sorted = known.slice().sort((a, b) => n(a.gap_pct) - n(b.gap_pct));
+  const laneEnd = [];
+  const placed = sorted.map(r => {
+    const cx = xv(n(r.gap_pct));
+    const w = String(r.symbol).length * 7.4 + 10;
+    let lane = laneEnd.findIndex(e => e < cx - w / 2);
+    if (lane < 0) { lane = laneEnd.length; laneEnd.push(0); }
+    laneEnd[lane] = cx + w / 2;
+    return { r, cx, lane };
+  });
+  const lanes = Math.max(1, laneEnd.length);
+  const axisY = 18 + lanes * 17 + 8;
+  const H = axisY + 44;
+  svg.setAttribute('height', H);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+  const x2n = xv(-2), x2p = xv(2);
+  let s = `
+    <rect x="${pad.l}" y="6" width="${(x2n - pad.l).toFixed(1)}" height="${axisY - 2}" fill="${C.down}" fill-opacity="0.06"/>
+    <rect x="${x2n.toFixed(1)}" y="6" width="${(x2p - x2n).toFixed(1)}" height="${axisY - 2}" fill="${C.hold}" fill-opacity="0.16"/>
+    <rect x="${x2p.toFixed(1)}" y="6" width="${(W - pad.r - x2p).toFixed(1)}" height="${axisY - 2}" fill="${C.up}" fill-opacity="0.06"/>
+    <line x1="${pad.l}" y1="${axisY}" x2="${W - pad.r}" y2="${axisY}" stroke="#3d4652"/>`;
+
+  const tickStep = lim > 20 ? 10 : 5;
+  for (let v = -lim; v <= lim; v += tickStep) {
+    const tx = xv(v).toFixed(1);
+    s += `<line x1="${tx}" y1="${axisY}" x2="${tx}" y2="${axisY + 4}" stroke="#3d4652"/>`;
+    s += `<text x="${tx}" y="${axisY + 16}" text-anchor="middle" fill="${C.ink3}" font-size="11">${v === 0 ? 'SMA' : (v > 0 ? '+' : MINUS) + Math.abs(v) + '%'}</text>`;
+  }
+  const zl = (label, cx, color) => `<text class="cjk" x="${cx.toFixed(1)}" y="${axisY + 34}" text-anchor="middle" fill="${color}" font-size="12">${label}</text>`;
+  s += zl('← Below SMA: auto-exit', (pad.l + x2n) / 2, C.down);
+  if (x2p - x2n > 54) s += zl('Buffer', (x2n + x2p) / 2, '#b5bfcc');
+  s += zl('Buy zone →', (x2p + W - pad.r) / 2, C.up);
+
+  placed.forEach(({ r, cx, lane }) => {
+    const ly = axisY - 14 - lane * 17;
+    const z = ZONE[r.zone] || ZONE.unknown;
+    const clipped = Math.abs(n(r.gap_pct)) > lim;
+    if (lane > 0) s += `<line x1="${cx.toFixed(1)}" y1="${axisY - 6}" x2="${cx.toFixed(1)}" y2="${ly + 3}" stroke="#3d4652"/>`;
+    s += `<g class="strip-dot" data-sym="${esc(r.symbol)}">
+      <title>${esc(r.symbol)} ${esc(r.name)}: ${esc(pct(r.gap_pct))} from the 200-day SMA${r.is_held ? ' (held)' : ''}</title>
+      <rect x="${(cx - 30).toFixed(1)}" y="${ly - 12}" width="60" height="${axisY - ly + 20}" fill="transparent"/>
+      <text x="${cx.toFixed(1)}" y="${ly}" text-anchor="middle" fill="${r.is_held ? C.ink : C.ink2}" font-size="11.5" font-weight="${r.is_held ? 700 : 500}">${esc(r.symbol)}${clipped ? (n(r.gap_pct) > 0 ? ' ›' : ' ‹') : ''}</text>
+      ${r.is_held ? `<circle cx="${cx.toFixed(1)}" cy="${axisY}" r="8.5" fill="none" stroke="${C.amber}" stroke-width="2"/>` : ''}
+      <circle cx="${cx.toFixed(1)}" cy="${axisY}" r="5" fill="${z.color}" stroke="${C.pane}" stroke-width="2"/>
+    </g>`;
+  });
+  svg.innerHTML = s;
+
+  svg.querySelectorAll('.strip-dot').forEach(el => {
+    const sym = el.getAttribute('data-sym');
+    el.addEventListener('pointerenter', () => document.querySelectorAll(`#radar-tbody tr[data-sym="${CSS.escape(sym)}"]`).forEach(tr => tr.classList.add('hl')));
+    el.addEventListener('pointerleave', () => document.querySelectorAll('#radar-tbody tr.hl').forEach(tr => tr.classList.remove('hl')));
+  });
+
+  const heldN = known.filter(r => r.is_held).length;
+  $('strip-note').innerHTML =
+    `Dot colour = current signal; the ${heldN} with a gold ring ${heldN === 1 ? 'is a current holding' : 'are current holdings'}.` +
+    (unknown.length ? ` Fewer than 200 days of data, not yet classified: ${unknown.map(r => esc(r.symbol)).join(', ')}.` : '');
+}
+
+/* ── Trend table ─────────────────────────────── */
+function spark(arr, color) {
+  if (!arr || !arr.length) return '';
+  const w = 72, h = 22;
+  const p = arr.map((v, i) => `${((i / Math.max(1, arr.length - 1)) * w).toFixed(1)},${(h - 2 - (n(v) / 100) * (h - 4)).toFixed(1)}`).join(' ');
+  return `<svg width="${w}" height="${h}" aria-hidden="true" style="vertical-align:middle"><polyline fill="none" stroke="${color}" stroke-width="1.5" points="${p}"/></svg>`;
+}
+
+function renderRadar(filter = 'all') {
+  const rows = DATA.radar.filter(r => {
+    if (filter === 'all') return true;
+    if (filter === 'watch') return r.watch_score !== null;
+    if (filter === 'held') return !!r.is_held;
+    return r.zone === filter;
+  });
+  const tbody = $('radar-tbody');
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="11" class="muted">No tickers in this group right now.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map(r => {
+    const unknown = r.zone === 'unknown' || r.sma200 === null || r.gap_pct === null;
+    const z = unknown ? ZONE.unknown : (ZONE[r.zone] || ZONE.unknown);
+    let status = '<span class="muted">—</span>';
+    if (r.is_held) status = '<span class="chip chip-amber">Held</span>';
+    else if (r.watch_score !== null) status = `<span class="chip chip-watch" title="${esc(r.watch_reason || '')}">Watching ${n(r.watch_score)}/10</span>`;
+    const rsi = n(r.rsi14);
+    return `
+      <tr data-sym="${esc(r.symbol)}">
+        <td><span class="sig" style="color:${z.color}"><i style="background:${z.color}"></i>${esc(z.label)}</span></td>
+        <td class="name-cell"><div class="t-sym num">${esc(r.symbol)}</div><div class="t-name">${esc(r.name)}</div></td>
+        <td class="r num opt">${esc(r.price)} <span class="muted" style="font-size:11px">${esc(r.currency)}</span></td>
+        <td class="r num soft opt">${unknown ? 'No data' : esc(r.sma200)}</td>
+        <td class="r num" style="color:${z.color}; font-weight:600">${unknown ? '—' : esc(pct(r.gap_pct))}</td>
+        <td class="r num opt ${tone(r.chg_1d_pct)}">${esc(pct(r.chg_1d_pct))}</td>
+        <td class="r num opt ${tone(r.chg_5d_pct)}">${esc(pct(r.chg_5d_pct))}</td>
+        <td class="r num soft opt">${rsi.toFixed(1)}</td>
+        <td class="r num opt ${n(r.quant_score) >= 18 ? '' : 'soft'}">${n(r.quant_score).toFixed(1)}</td>
+        <td class="opt">${spark(r.sparkline, z.color)}</td>
+        <td>${status}</td>
+      </tr>`;
+  }).join('');
+}
+
+function filterRadar(mode, btn) {
+  document.querySelectorAll('#radar-filters .btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderRadar(mode);
+}
+
+/* ── Day log ─────────────────────────────────── */
+const CLOSED_OK = new Set(['FILLED', 'UNKNOWN']);
+
+function nameOf(sym) {
+  const r = (DATA.radar || []).find(x => x.symbol === sym);
+  return r ? r.name : '';
+}
+
+/* Reasons arrive already in English (see i18n_en.en_summary); map them to one plain phrase. */
+function explainFailure(text) {
+  const t = String(text || '');
+  if (/could not find|ticker not found|404|entity-not-found|Ticker does/i.test(t)) return 'the broker could not find this ticker and returned the order';
+  if (/insufficient|not enough/i.test(t)) return 'there was not enough available cash';
+  if (/closed or quote stale/i.test(t)) return 'the market was closed or the price quote was out of date';
+  if (/market closed|not open/i.test(t)) return 'the market was closed at the time';
+  if (/stale/i.test(t)) return 'the price quote was out of date, so no order was sent';
+  if (/timeout/i.test(t)) return 'the connection to the broker timed out';
+  if (/cooldown|buy-back/i.test(t)) return 'it was still in the post-sell buy-back cooldown';
+  if (/cap exceeded|size cap/i.test(t)) return 'the amount exceeded the per-trade or per-stock cap';
+  if (/SMA rule/i.test(t)) return 'the 200-day SMA rule was not met';
+  if (/rejected the order|Rejected by the broker/i.test(t)) return 'the broker rejected the order';
+  return 'a broker or code safety rule did not let it through';
+}
+
+function londonAndNewYork(date, time) {
+  const d = new Date(`${date}T${time}:00Z`);
+  if (Number.isNaN(d.getTime())) return { main: time, sub: 'UTC' };
+  const fmt = tz => d.toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false });
+  return { main: fmt('Europe/London'), sub: `New York ${fmt('America/New_York')}` };
+}
+
+function clip(s) {
+  const t = String(s || '').trim();
+  if (t.length <= 240) return t;
+  return `${t.slice(0, 240).replace(/\s+\S*$/, '').replace(/[,.;:\s]+$/, '')}…`;
+}
+
+/* A rejected BUY/SELL is followed by a blocked HOLD block at the same minute that carries the broker error.
+   Fold that block into the trade so a reader sees one event, not two. */
+function mergeDayEntries(entries) {
+  const out = entries.map(e => ({ ...e, detail: '' }));
+  const used = new Set();
+  out.forEach((e, i) => {
+    if ((e.action === 'BUY' || e.action === 'SELL') && !CLOSED_OK.has(e.status) && e.status !== 'PENDING') {
+      const j = out.findIndex((b, k) => !used.has(k) && k !== i && b.action === 'HOLD' && b.status === 'BLOCKED'
+        && b.date === e.date && b.time === e.time);
+      if (j >= 0) { e.detail = out[j].summary; used.add(j); }
+    }
+  });
+  return out.filter((_, k) => !used.has(k));
+}
+
+function describeEntry(e) {
+  const sym = esc(e.symbol);
+  const nm = esc(e.name || nameOf(e.symbol));
+  const who = nm ? `${nm} (${sym})` : sym;
+  const amt = e.amount_gbp != null ? `<b class="num">${esc(gbp(e.amount_gbp))}</b>` : '';
+  const share = e.amount_gbp != null && n(DATA.portfolio.initial_capital_gbp) > 0
+    ? `, about ${(n(e.amount_gbp) / n(DATA.portfolio.initial_capital_gbp) * 100).toFixed(1)}% of starting capital` : '';
+  const isBuy = e.action === 'BUY';
+
+  if (e.action === 'BUY' || e.action === 'SELL') {
+    const why = { label: isBuy ? 'Why the AI wanted to buy' : 'Why it was sold', text: clip(e.summary) };
+    if (e.status === 'PENDING') {
+      return { chip: 'chip-warn', badge: 'Awaiting fill', why,
+        line: `An order to ${isBuy ? 'buy' : 'sell'} ${who} ${amt} has been placed; the broker has not confirmed the fill yet. It only counts once confirmed.` };
+    }
+    if (!CLOSED_OK.has(e.status)) {
+      return { chip: 'chip-warn', badge: isBuy ? 'Buy failed' : 'Sell failed', why, tech: e.detail || e.status,
+        line: `The AI wanted to ${isBuy ? 'buy' : 'sell'}${amt ? ' ' + amt + ' of' : ''} ${who}, but ${esc(explainFailure(e.detail || e.status))}, so <b>nothing was filled and no money moved</b>.` };
+    }
+    if (isBuy) {
+      return { chip: 'chip-up', badge: 'Bought', why, line: `Bought ${who} for ${amt}${share}.` };
+    }
+    const pnl = e.realized_pnl_gbp != null
+      ? `, a <b class="${tone(e.realized_pnl_gbp)}">${n(e.realized_pnl_gbp) >= 0 ? 'gain' : 'loss'} of ${esc(gbp(e.realized_pnl_gbp))}</b> on the trade` : '';
+    return { chip: 'chip-down', badge: 'Sold', why, line: `Sold ${who} for ${amt}${pnl}.` };
+  }
+
+  if (e.status === 'BLOCKED') {
+    return { chip: 'chip-warn', badge: 'Blocked', tech: e.summary,
+      line: `The AI's proposed action did not pass the code's safety rules (${esc(explainFailure(e.summary))}), so there was <b>no trade</b> this run.` };
+  }
+  return { chip: 'chip-plain', badge: 'No trade', why: { label: 'Why the AI held', text: clip(e.summary) },
+    line: `Checked all ${DATA.radar.length} tickers this run and decided <b>not to buy or sell</b>.` };
+}
+
+function renderDayLog() {
+  const log = (DATA.journal && DATA.journal.day_log) || { entries: [] };
+  const list = $('log-list');
+  const note = $('log-note');
+  if (!log.date || !log.entries || !log.entries.length) {
+    $('log-title').textContent = 'What the AI did today';
+    note.textContent = 'No runs recorded yet.';
+    list.innerHTML = '<div class="empty">The cloud has not completed a run yet; entries will appear here.</div>';
+    return;
+  }
+  const dayTxt = dayMonth(log.date);
+  $('log-title').textContent = log.is_today ? `What the AI did today (${dayTxt})` : `What the AI did on its latest day (${dayTxt})`;
+
+  const entries = mergeDayEntries(log.entries);
+  const runs = new Set(log.entries.map(e => e.time)).size;
+  const trades = entries.filter(e => e.action !== 'HOLD');
+  const filled = trades.filter(e => CLOSED_OK.has(e.status)).length;
+  const pending = trades.filter(e => e.status === 'PENDING').length;
+  const failed = trades.length - filled - pending;
+  const blocked = entries.filter(e => e.action === 'HOLD' && e.status === 'BLOCKED').length;
+  const holds = entries.filter(e => e.action === 'HOLD' && e.status !== 'BLOCKED').length;
+
+  const parts = [`${filled} filled`];
+  if (pending) parts.push(`${pending} awaiting fill`);
+  if (failed) parts.push(`${failed} failed`);
+  if (blocked) parts.push(`${plural(blocked, 'block', 'blocks')} by safety rules`);
+  if (holds) parts.push(`${plural(holds, 'no-trade decision', 'no-trade decisions')}`);
+
+  const pts = DATA.portfolio.daily_curve || [];
+  const idx = pts.findIndex(p => p.full_date === log.date && !p.is_anchor);
+  let pnl = '';
+  if (idx > 0) {
+    const diff = pts[idx].nav_gbp - pts[idx - 1].nav_gbp;
+    pnl = ` At the close, total assets were ${diff >= 0 ? 'up' : 'down'} ${gbp(diff)} on the previous day.`;
+  } else if (log.is_today) {
+    pnl = " US markets have not closed yet, so today's gain or loss is only known after the close.";
+  }
+  const lead = log.is_today
+    ? `Today the cloud ran ${plural(runs, 'cycle', 'cycles')}`
+    : `No run yet today. On the latest day on record the cloud ran ${plural(runs, 'cycle', 'cycles')}`;
+  note.textContent = `${lead}: ${parts.join(', ')}.${pnl}`;
+
+  const rows = entries.slice().reverse().map(e => {
+    const t = londonAndNewYork(e.date, e.time);
+    const d = describeEntry(e);
+    const decider = e.model && e.model !== 'Quant Rule Engine' ? `Decided by AI (${esc(e.model)})` : 'Decided by code rules';
+    return `
+      <div class="log-row">
+        <div class="log-time"><span class="num">${esc(t.main)}</span><span class="log-time-sub">${esc(t.sub)}</span></div>
+        <div>
+          <div class="log-head"><span class="chip ${d.chip}">${d.chip === 'chip-warn' ? '⚠ ' : ''}${esc(d.badge)}</span><span class="muted" style="font-size:12px">${decider}</span></div>
+          <div class="log-line">${d.line}</div>
+          ${d.why && d.why.text ? `<div class="log-why"><span class="log-why-label">${esc(d.why.label)}: </span>${esc(d.why.text)}</div>` : ''}
+          ${d.tech ? `<details class="log-tech"><summary>Technical detail (for developers)</summary><div>${esc(d.tech)}</div></details>` : ''}
+        </div>
+      </div>`;
+  });
+  const SHOW = 3;
+  list.innerHTML = rows.slice(0, SHOW).join('') + (rows.length > SHOW
+    ? `<details class="log-more"><summary>${plural(rows.length - SHOW, 'earlier entry', 'earlier entries')} that day</summary>${rows.slice(SHOW).join('')}</details>`
+    : '') +
+    `<div class="log-glossary">How to read this: <b>starting capital</b> is the initial ${esc(gbp(DATA.portfolio.initial_capital_gbp, 0))}; <b>No trade</b> means nothing was bought or sold that run; when an entry is <b>Blocked</b> or <b>failed</b>, no money moves. Times are London time, with New York time underneath.</div>`;
+}
+
+/* ── Decisions ───────────────────────────────── */
+let timeline = [];
+function buildTimeline() {
+  const trades = DATA.portfolio.trades || [];
+  const holds = (DATA.journal && DATA.journal.latest_holds) || [];
+  const out = [];
+  const verb = t => (t.action === 'BUY' ? 'Buy' : 'Sell');
+  if (trades.length) out.push({ label: `Latest trade ${trades[0].date.slice(5)} ${verb(trades[0])} ${trades[0].symbol}`, item: trades[0] });
+  if (holds.length) {
+    const h = holds[holds.length - 1];
+    out.push({ label: `Latest check ${String(h.timestamp).slice(5, 16).replace('T', ' ')} · hold`, item: h });
+  }
+  trades.slice(1, 6).forEach(t => out.push({ label: `${t.date.slice(5)} ${verb(t)} ${t.symbol}`, item: t }));
+  return out;
+}
+
+function selectDecision(i) {
+  document.querySelectorAll('#decision-tabs .tab').forEach((el, k) => {
+    el.classList.toggle('active', k === i);
+    el.setAttribute('aria-selected', k === i ? 'true' : 'false');
+  });
+  const d = timeline[i].item;
+  const head = d.action === 'BUY'
+    ? `<span class="chip chip-up">Buy ${esc(d.symbol)}&nbsp;&nbsp;<span class="mono">${esc(gbp(d.amount_gbp, 0))}</span> (${n(d.capital_pct).toFixed(1)}% of capital)</span>`
+    : d.action === 'SELL'
+      ? `<span class="chip chip-down">Sell ${esc(d.symbol)}&nbsp;&nbsp;proceeds <span class="mono">${esc(gbp(d.amount_gbp, 0))}</span> (${esc(pct(d.realized_pnl_pct || 0, 1))})</span>`
+      : '<span class="chip chip-plain">Hold, no trade</span>';
+  const body = d.plain_summary ? `
+    <div class="step">
+      <div class="step-n num">→</div>
+      <div><div class="step-t">${d.cot_en ? "The model's reasoning (English excerpt)" : 'Rationale'}</div><div class="step-b">${esc(d.plain_summary)}</div></div>
+    </div>` : '';
+  $('decision-detail').innerHTML = `
+    <div class="dec-head">
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">${head}<span class="muted num" style="font-size:12px">${esc(d.model)}</span></div>
+      <div class="num muted" style="font-size:12px">${esc(d.timestamp)}</div>
+    </div>
+    <div class="steps">${body || '<div class="empty">No reasoning recorded for this entry.</div>'}</div>
+    ${d.cot_en ? `<details class="raw"><summary>Model's thought snippet (truncated)</summary><div>${esc(d.cot_en)}</div></details>` : ''}`;
+}
+
+function renderDecisions() {
+  timeline = buildTimeline();
+  $('decision-tabs').innerHTML = timeline.map((t, i) =>
+    `<button class="tab ${i === 0 ? 'active' : ''}" role="tab" onclick="selectDecision(${i})">${esc(t.label)}</button>`
+  ).join('');
+  if (timeline.length) selectDecision(0);
+  else $('decision-detail').innerHTML = '<div class="empty">No decisions recorded yet.</div>';
+}
+
+/* ── Watchlist + guardrails ──────────────────── */
+function renderWatch() {
+  const w = (DATA.journal && DATA.journal.latest_watch) || { items: [] };
+  $('watch-note').textContent =
+    `Latest batch recorded ${w.timestamp || '—'}; ${n(DATA.journal.total_watch_signals)} records so far, used to check after the fact whether the AI's scores hold up`;
+  const items = w.items || [];
+  $('watch-list').innerHTML = items.length ? items.map(it => `
+    <div class="watch-item">
+      <div class="watch-top">
+        <div><b class="num">${esc(it.symbol)}</b> <span class="muted" style="font-size:12px">${esc(it.name)}</span></div>
+        <span class="chip chip-watch">AI score <span class="mono">${n(it.score)}/10</span></span>
+      </div>
+      <div class="watch-meta num">Recorded at ${esc(it.price)} ${esc(it.currency)}, SMA ${esc(it.sma200)}, gap <span class="down">${esc(pct(it.gap_pct))}</span></div>
+      <div class="watch-text">${esc(it.reason)}</div>
+    </div>`).join('') : '<div class="empty">No ticker is currently below its SMA and on watch.</div>';
+}
+
+function renderGuardrails() {
+  const gs = DATA.guardrails || [];
+  const armed = gs.filter(g => g.status === 'ARMED').length;
+  $('guard-count').textContent = armed === gs.length ? `All ${gs.length} active` : `${armed} / ${gs.length} active`;
+  if (armed !== gs.length) $('guard-count').className = 'chip chip-warn';
+  $('guardrail-grid').innerHTML = gs.map(g => `
+    <div class="guard">
+      <div class="guard-id num">${esc(g.id)}</div>
+      <div>
+        <div class="guard-top">
+          <span class="guard-title">${esc(g.title)}</span>
+          <span class="guard-on" style="${g.status === 'ARMED' ? '' : 'color:var(--warn)'}">${g.status === 'ARMED' ? '● Active' : '⚠ ' + esc(g.status)}</span>
+        </div>
+        <div class="guard-metric num">${esc(g.metric)}</div>
+        <div class="guard-desc">${esc(g.desc)}</div>
+      </div>
+    </div>`).join('');
+}
+
+renderHeader();
+renderPositions();
+renderChart();
+renderStrip();
+renderRadar('all');
+renderDayLog();
+renderDecisions();
+renderWatch();
+renderGuardrails();
+
+let rafId = 0;
+const ro = new ResizeObserver(() => {
+  cancelAnimationFrame(rafId);
+  rafId = requestAnimationFrame(() => { renderChart(); renderStrip(); });
+});
+ro.observe($('chart-box'));
+ro.observe($('strip-box'));
+</script>
+</body>
+</html>
